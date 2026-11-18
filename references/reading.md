@@ -90,7 +90,10 @@ EFFECT Shadow/md [S:ef56,] DROP_SHADOW 0,4 blur 12 #0000001a
 VARS Tokens [VariableCollectionId:1:3] modes: Light|Dark
   color/primary [VariableID:1:5] #2563eb =blue/600
 PATTERN x3 FRAME:H[TEXT,FRAME:V[TEXT,TEXT]] ~320x64 ids: 1:20, 1:31, 1:42
+CODE Checkout [1:40] 1512x982
+SPEC Notes [1:41] 850x1100
 ```
+CODE and SPEC lines are code layers and specs on the scoped page: boxes to the Plugin API (`references/code-layers.md`).
 `{match: 'button|input'}` keeps matching lines (a matching variable keeps its collection header); output stops at `maxChars` (8000) with `truncated: true`. The scan is cached in `window.__batchState.fxInventory`, so later calls in the tab, workers' included, filter it instead of rescanning; `{fresh: true}` rescans after creating components, styles or variables.
 
 If nothing fits, create. Otherwise instantiate the match with `__fx.instance(id, props)` (a LIB row by its key) and bind colors with `__fx.bindFill`. See `references/api-components.md` for property formats.

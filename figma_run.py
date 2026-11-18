@@ -27,7 +27,8 @@ falling back to a browser. FIGMA_PERCH_TAB pins a tab. --where prints the tab a 
 would use (it runs only a no-op there).
 Await: --timeout <seconds> (or FIGMA_TIMEOUT), 1 to 300, default 100 (under the 120 s a
 Bash tool call gets by default, so a timeout comes back as an error with its request id).
---lib: figma_lib.js goes in front of the first script, installing window.__fx once per tab.
+--lib: figma_lib.js (and figma_svg.js, figma_code.js) go in front of the first script, installing
+window.__fx (__fxSvg, __fxCode) once per tab.
 --stop: end at the first script that throws, returns nothing, or returns {error}; later
 scripts don't run. Use it when a step builds on the one before.
 --ns <prefix>: run as that worker (figma-worker.md's NS): the result may carry an fxNote when
@@ -195,12 +196,12 @@ def timeout_note(error, rid, src=''):
     return note
 
 def with_lib(src):
-    """figma_svg.js and figma_lib.js (next to this script) in front of a wrapped script: they install
-    window.__fxSvg and window.__fx, even when the script then fails to parse, and the script's value
-    stays the result."""
+    """figma_svg.js, figma_code.js and figma_lib.js (next to this script) in front of a wrapped script:
+    they install window.__fxSvg, window.__fxCode and window.__fx, even when the script then fails to
+    parse, and the script's value stays the result."""
     here = os.path.dirname(os.path.realpath(__file__))
     out = ''
-    for name in ('figma_svg.js', 'figma_lib.js'):
+    for name in ('figma_svg.js', 'figma_code.js', 'figma_lib.js'):
         try:
             with open(os.path.join(here, name), encoding='utf-8') as f:
                 out += f.read() + '\n;'
@@ -361,6 +362,9 @@ def image_sources(args):
                        f'(window.__fxImages = window.__fxImages || {{}})[{key}] = {{ parts: [{part}] }}; 1')
     return out
 
+BLANK_CODE = ('the code layer rendered one flat color: its preview has not run yet, or its code draws nothing. Open it once '
+              '(__fxCode.open(id), then __fxCode.close()) or wait for a write to finish, and export again')
+
 EXPORT_FORMATS = {'.png': 'PNG', '.jpg': 'JPG', '.jpeg': 'JPG', '.svg': 'SVG'}
 
 def export_args(node_id, specs, width, scale):
@@ -388,9 +392,19 @@ def export_args(node_id, specs, width, scale):
     node_id = re.sub(r'^(\d+)-(\d+)$', r'\1:\2', node_id)  # a URL's node-id=12-34
     missing = (f'no node {node_id} in this file: pass a node id like 12:34 (__fx.recon and __fx.inventory print '
                "them in [brackets]; a URL's node-id=12-34 is 12:34)")
+    # A code layer renders nothing until its preview has run once (a new one, or one never opened in
+    # this session): its PNG is then one flat color, which the page checks before handing it back.
+    blank = ('' if fmt == 'SVG' else
+             'if (/^(CODE_INSTANCE|NATIVE_CODE_LAYER_INSTANCE)$/.test(n.type) && typeof createImageBitmap === "function") {\n'
+             '  var bm = await createImageBitmap(new Blob([bytes])), cv = new OffscreenCanvas(bm.width, bm.height), cx = cv.getContext("2d");\n'
+             '  cx.drawImage(bm, 0, 0); var px = new Uint32Array(cx.getImageData(0, 0, bm.width, bm.height).data.buffer), flat = true;\n'
+             '  for (var i = 1; i < px.length; i++) if (px[i] !== px[0]) { flat = false; break; }\n'
+             f'  if (flat) return {{ error: {json.dumps(BLANK_CODE)} }};\n'
+             '}\n')
     return node_id, path, fmt, (f'var n = await figma.getNodeByIdAsync({json.dumps(node_id)});\n'
                                 f'if (!n || typeof n.exportAsync !== "function") return {{ error: {json.dumps(missing)} }};\n'
-                                f'return figma.base64Encode(await n.exportAsync({json.dumps(settings)}));')
+                                f'var bytes = await n.exportAsync({json.dumps(settings)});\n' + blank +
+                                'return figma.base64Encode(bytes);')
 
 def pixel_size(data, fmt):
     """(width, height) as the image's own header states them, or None."""

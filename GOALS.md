@@ -6,7 +6,7 @@ You point your agent at your app's code, some HTML or a description, and it buil
 ## Never traded
 - **Your file, your tab.** It works only in the Figma file and tab you gave it. It never touches your other files, never takes your foreground, and never falls back into another browser's copy.
 - **True to the source.** It never invents copy, colors or spacing the source doesn't have.
-- **Reversible.** It edits through the Plugin API, so everything it does can be undone in Figma.
+- **Reversible.** It edits through the Plugin API, so everything it does can be undone in Figma. A code layer's files are the one exception: `__fxCode.write` saves outside Figma's undo, so it keeps the text it replaced for `__fxCode.undo`.
 
 ## Goals, in priority order
 1. **Matches the source.** The build has the source's copy, tokens and layout, and the agent checks that before it reports.

@@ -67,9 +67,9 @@ export function timeoutMs(v) {
 function timeoutHint(ms, src) {
   const waited = takesTimeout ? `The script ran past the ${ms / 1000}s it was given (--timeout or FIGMA_TIMEOUT, in seconds, up to 300)`
     : "This perch awaits at most 30s; update perch to wait longer with --timeout";
-  // --lib puts figma_svg.js and figma_lib.js in front, each followed by "\n;": strip them.
+  // --lib puts figma_svg.js, figma_code.js and figma_lib.js in front, each followed by "\n;": strip them.
   let own = src;
-  for (const name of ["figma_svg.js", "figma_lib.js"]) {
+  for (const name of ["figma_svg.js", "figma_code.js", "figma_lib.js"]) {
     let lib = "";
     try { lib = readFileSync(new URL(name, import.meta.url), "utf8") + "\n;"; } catch { /* no lib to strip */ }
     if (lib && own.startsWith(lib)) own = own.slice(lib.length);

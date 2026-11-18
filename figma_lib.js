@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 17;
+  var V = 18;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -14,6 +14,9 @@
   var ALIGN = { start: 'MIN', center: 'CENTER', end: 'MAX', between: 'SPACE_BETWEEN', baseline: 'BASELINE' };
   var SIZING = { fill: 'FILL', hug: 'HUG', fixed: 'FIXED' };
   var NODE_ID = /^I?\d+:\d+(;\d+:\d+)*$/, KEY = /^[0-9a-f]{40}$/i;
+  // Node types the typings don't list. A plugin sees only their box, name, visibility and export:
+  // no children, fills or resize. Code and editor access go through figma_code.js (window.__fxCode).
+  var CODE_TYPES = { CODE_INSTANCE: 'code layer', NATIVE_CODE_LAYER_INSTANCE: 'code layer', CODE_EMBED: 'code embed', SPEC_BLOCK: 'spec' };
 
   // ---- shared primitives
 
@@ -318,6 +321,7 @@
     }
     if (n.type !== 'TEXT' && n.type !== 'PAGE' && typeof n.width === 'number') p.push(Math.round(n.width) + 'x' + Math.round(n.height));
     if (isAL(n)) p.push('auto:' + n.layoutMode.charAt(0));
+    if (CODE_TYPES[n.type]) p.push(CODE_TYPES[n.type]);
     if (n.visible === false) p.push('hidden');
     return p.length ? ' ' + p.join(' ') : '';
   }
@@ -442,6 +446,11 @@
         if (v) lines.push('  ' + v.name + ' [' + v.id + '] ' + (await resolve(v, ctx)).text);
       }
     }
+    // findAllWithCriteria refuses CODE_INSTANCE, so code layers come from a findAll over the scope.
+    scope.findAll(function (n) { return !!CODE_TYPES[n.type]; }).forEach(function (n) {
+      lines.push((n.type === 'SPEC_BLOCK' ? 'SPEC ' : 'CODE ') + n.name + ' [' + n.id + '] ' + Math.round(n.width) + 'x' + Math.round(n.height) +
+        (n.type === 'SPEC_BLOCK' || n.type === 'CODE_INSTANCE' ? '' : ' ' + CODE_TYPES[n.type]));
+    });
     patterns(scope.findAll()).forEach(function (g) {
       var ids = g.nodes.slice(0, 5).map(function (n) { return n.id; });
       lines.push('PATTERN x' + g.nodes.length + ' ' + g.shape + ' ids: ' + ids.join(', ') + (g.nodes.length > 5 ? ', ...' : ''));
@@ -1179,7 +1188,7 @@
   window.__fx = {
     v: V, recon: recon, inventory: inventory, frame: frame, icon: icon, svg: svg, linkCopies: linkCopies, autoLayout: autoLayout, text: text, instance: instance,
     bindFill: bindFill, audit: audit, react: react, overlayFrame: overlayFrame, flow: flow, node: node, hex: hex, hex8: hex8, measure: measure, patterns: patterns,
-    solidPaints: solidPaints, inInstance: inInstance, inComponent: inComponent, DEFAULT_NAME: DEFAULT_NAME,
+    solidPaints: solidPaints, inInstance: inInstance, inComponent: inComponent, DEFAULT_NAME: DEFAULT_NAME, CODE_TYPES: CODE_TYPES,
     presence: presence, stale: stale, image: image, findText: findText,
   };
   watch();
