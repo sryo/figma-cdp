@@ -723,14 +723,14 @@ class PerchBackend(Harness):
 
     def lib_source(self):
         out = ''
-        for name in ('figma_svg.js', 'figma_lib.js'):
+        for name in ('figma_svg.js', 'figma_code.js', 'figma_lib.js'):
             with open(os.path.join(ROOT, name)) as f:
                 out += f.read() + '\n;'
         return out
 
     def test_lib_installs_fx_before_the_script(self):
-        r = self.run_helper('figma_run.py', '--lib', '-e', '[typeof __fx.inventory, typeof __fx.audit, typeof __fx.svg, typeof __fxSvg.prepare]')
-        self.assertEqual((r.returncode, json.loads(r.stdout)), (0, ['function'] * 4), r.stderr)
+        r = self.run_helper('figma_run.py', '--lib', '-e', '[typeof __fx.inventory, typeof __fx.audit, typeof __fx.svg, typeof __fxSvg.prepare, typeof __fxCode.read]')
+        self.assertEqual((r.returncode, json.loads(r.stdout)), (0, ['function'] * 5), r.stderr)
         self.assertTrue(self.sent_sources()[0].startswith(self.lib_source()))
 
     def test_lib_keeps_the_scripts_result(self):
@@ -767,7 +767,7 @@ class PerchBackend(Harness):
         self.assertNotIn('__fx.svg(markup', fx.stderr, 'the library loading it does not count')
 
     def test_lib_missing_next_to_the_helper(self):
-        for name in ('figma_run.py', 'figma_backend.py', 'figma_svg.js'):
+        for name in ('figma_run.py', 'figma_backend.py', 'figma_svg.js', 'figma_code.js'):
             shutil.copy(os.path.join(ROOT, name), self.tmp.name)
         r = subprocess.run([sys.executable, os.path.join(self.tmp.name, 'figma_run.py'), '--lib', self.js('a.js', '1')],
                            capture_output=True, text=True, env=self.helper_env({}))

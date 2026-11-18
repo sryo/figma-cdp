@@ -918,3 +918,29 @@ test('stub: 3D transforms take the shapes the live API validates', () => {
   assert.throws(() => { frame.scene3d = { perspective: 500 }; }, /Required value missing at \.preserve3d/);
   assert.throws(() => { rect.transformOrigin = { x: 0, y: 0 }; }, /Expected object, received number at \.x/);
 });
+
+test('code layers and specs: recon tags them, inventory lists them, audit skips them', async () => {
+  const fx = fresh();
+  const code = figma._createCode('CODE_INSTANCE');
+  code.name = 'Checkout';
+  Object.assign(code, { width: 1440, height: 900 });
+  const spec = figma._createCode('SPEC_BLOCK');
+  spec.name = 'Notes';
+  const box = mkFrame(figma.currentPage, 'Board', 'VERTICAL');
+  const inner = figma._createCode('CODE_INSTANCE');
+  inner.name = 'Widget';
+  box.appendChild(inner);
+  const tree = (await fx.recon()).tree.split('\n');
+  assert.ok(tree.includes('  CODE_INSTANCE "Checkout" [' + code.id + '] 1440x900 code layer'), tree.join('\n'));
+  assert.ok(tree.includes('  SPEC_BLOCK "Notes" [' + spec.id + '] 100x100 spec'), tree.join('\n'));
+  const props = (await fx.recon({ nodeId: code.id, props: true })).tree;
+  assert.equal(props, 'CODE_INSTANCE "Checkout" [' + code.id + '] 1440x900 code layer');
+  const inv = (await fx.inventory({ fresh: true })).text.split('\n');
+  assert.deepEqual(inv.filter((l) => /^(CODE|SPEC) /.test(l)), [
+    'CODE Checkout [' + code.id + '] 1440x900',
+    'SPEC Notes [' + spec.id + '] 100x100',
+    'CODE Widget [' + inner.id + '] 100x100',
+  ]);
+  assert.equal((await fx.audit(code.id)).text, '');
+  assert.throws(() => figma.currentPage.findAllWithCriteria({ types: ['CODE_INSTANCE'] }), /Invalid option/);
+});

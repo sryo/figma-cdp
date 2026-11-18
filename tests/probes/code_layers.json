@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "PageNode.findAllWithCriteria(CODE_INSTANCE)": "refused",
+    "PageNode.findAllWithCriteria(SPEC_BLOCK)": "works"
+  }
+}

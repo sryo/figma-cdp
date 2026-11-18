@@ -24,6 +24,8 @@
     {"files": ["references/building.md", "references/execution.md", "references/conventions.md", "references/gotchas.md"], "tasks": "*"},
     {"files": ["figma_lib.js", "references/connection.md", "references/reading.md", "references/api-reference.md"], "tasks": ["recon", "effects", "fidelity-edit"]},
     {"files": ["figma_svg.js"], "tasks": ["recon", "effects", "fidelity-edit", "capture"]},
+    {"files": ["figma_code.js"], "tasks": ["recon", "effects", "fidelity-edit"]},
+    {"files": ["references/code-layers.md"], "tasks": "none"},
     {"files": ["figma_source.py", "figma_fidelity.py", "references/fidelity.md"], "tasks": ["fidelity-edit", "app-screens"]},
     {"files": ["figma_sync.py"], "tasks": "none"},
     {"files": ["figma_capture.py", "figma_importer.js", "figma_walker.js", "figma_walk_prep.js", "references/capture.md"], "tasks": ["capture"]},

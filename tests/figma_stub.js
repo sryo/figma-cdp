@@ -15,12 +15,15 @@
 // overlay settings are read-only and ignore assignments, and a page's flowStartingPoints is set whole.
 // figma.on / page.on take handlers (currentpagechange fires on setCurrentPageAsync), and
 // `figma._nodeChange([{node, origin}])` fires a nodechange on the current page, as an edit would.
+// `figma._createCode(type)` adds a code layer (CODE_INSTANCE) or spec (SPEC_BLOCK) to the current page.
 //
 //   const { createFigma } = require('./figma_stub');
 //   global.figma = createFigma();
 'use strict';
 
 const CONTAINERS = { DOCUMENT: 1, PAGE: 1, FRAME: 1, COMPONENT: 1, COMPONENT_SET: 1, INSTANCE: 1, GROUP: 1, SECTION: 1 };
+// Types findAllWithCriteria's own validation doesn't list (code layers), though findAll returns them.
+const NO_CRITERIA = { CODE_INSTANCE: 1, NATIVE_CODE_LAYER_INSTANCE: 1, CODE_EMBED: 1 };
 const CHILD_API = { appendChild: 1, insertChild: 1, findAll: 1, findOne: 1, findChildren: 1, findAllWithCriteria: 1 };
 const DEFAULT_NAME = { FRAME: 'Frame', TEXT: 'Text', RECTANGLE: 'Rectangle', ELLIPSE: 'Ellipse', COMPONENT: 'Component',
   COMPONENT_SET: 'Component set', INSTANCE: 'Instance', PAGE: 'Page', GROUP: 'Group', VECTOR: 'Vector', SECTION: 'Section' };
@@ -116,7 +119,10 @@ function createFigma() {
       findAll(fn) { const out = []; walk(proxy, (n) => { if (n !== proxy && (!fn || fn(n))) out.push(n); }); return out; },
       findOne(fn) { let hit = null; walk(proxy, (n) => { if (!hit && n !== proxy && fn(n)) hit = n; }); return hit; },
       findChildren(fn) { return t.children.filter((c) => !fn || fn(c)); },
-      findAllWithCriteria(q) { return api.findAll((n) => !q.types || q.types.indexOf(n.type) !== -1); },
+      findAllWithCriteria(q) {
+        (q.types || []).forEach((ty) => { if (NO_CRITERIA[ty]) throw new Error('in findAllWithCriteria: Property "criteria" failed validation: Invalid option at .types[0]'); });
+        return api.findAll((n) => !q.types || q.types.indexOf(n.type) !== -1);
+      },
       // The header of an image the size the settings ask for (a PNG's IHDR, a JPEG's SOF0), or an <svg> root.
       async exportAsync(s) {
         const c = (s && s.constraint) || { type: 'SCALE', value: 1 };
@@ -501,6 +507,9 @@ function createFigma() {
     loadFontAsync: async (f) => { if (f.family === 'Missing') throw new Error('font not found'); loadedFonts[f.family + '/' + f.style] = true; },
     async listAvailableFontsAsync() { return [{ fontName: { family: 'Inter', style: 'Regular' } }]; },
     _stats: stats,
+    // A code layer or spec as the Plugin API shows one: a box with a name, no children or fills.
+    // Only Figma's Code tool makes one; tests make them here.
+    _createCode(type) { return create(type || 'CODE_INSTANCE'); },
     _unloadFonts() { for (const k of Object.keys(loadedFonts)) delete loadedFonts[k]; },
     group(nodes, parent) {
       const g = makeNode('GROUP');
