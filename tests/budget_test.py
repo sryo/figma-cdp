@@ -17,7 +17,7 @@ import os, re, sys, unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 FILE_CAPS = {
-    'SKILL.md': 6782,
+    'SKILL.md': 6778,
     'figma-worker.md': 7663,
 }
 # Reference bytes per combo in SKILL.md's "Per-task reference combos" list; an optional
