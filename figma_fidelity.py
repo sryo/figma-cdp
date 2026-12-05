@@ -107,15 +107,25 @@ COLLECT = r'''
       add(out.colors, h, n.id, bound);
     }
   }
+  // A broken instance sublayer: findAll lists it, but reading anything but its type throws.
+  var unreadable = [];
+  function readable(n) {
+    try { n.visible; n.parent; return true; } catch (e) {
+      var id = '?';
+      try { id = n.id; } catch (x) { /* only the walk knew it */ }
+      if (unreadable.indexOf(id) === -1) unreadable.push(id);
+      return false;
+    }
+  }
   function overrideSig(n) {
     var sig = [];
-    (n.findAll ? n.findAll() : []).forEach(function (d) {
+    (n.findAll ? n.findAll() : []).filter(readable).forEach(function (d) {
       if (d.visible === false) sig.push('hidden ' + d.name);
       else if (d.type === 'INSTANCE') { var vp = d.variantProperties || {}; Object.keys(vp).forEach(function (k) { sig.push(vp[k]); }); }
     });
     return sig;
   }
-  var nodes = [root].concat(root.findAll ? root.findAll() : []);
+  var nodes = [root].concat(root.findAll ? root.findAll() : []).filter(readable);
   var mains = {};
   for (var i = 0; i < nodes.length; i++) {
     var n = nodes[i];
@@ -200,6 +210,7 @@ COLLECT = r'''
     if (into) into.push({ name: r.name, scopes: vs[j].scopes && vs[j].scopes.length ? vs[j].scopes.slice() : ['ALL_SCOPES'] });
   }
   out.names = Object.keys(out.names);
+  out.unreadable = unreadable;
   return out;
 })(%s)
 '''
@@ -426,7 +437,7 @@ def diff(m, c, vouch=None):
                     flagged.add(k['id'])
                     gaps['stretched usages hug'].append({'component': e['component'], 'usage': u, 'ids': [k['id']], 'path': k['path']})
     return {'root': c['root'], 'count': sum(len(v) for v in gaps.values()), 'gaps': gaps,
-            'unchecked': list(dict.fromkeys(unchecked))}
+            'unchecked': list(dict.fromkeys(unchecked)), 'unreadable': c.get('unreadable', [])}
 
 
 def ids(e):
@@ -461,6 +472,10 @@ def render(rep):
             lines.append(f"{kind} ({len(items)}): " + ' · '.join(item(kind, e) for e in items))
     if rep['unchecked']:
         lines.append('not checked (no component in the subtree): ' + ', '.join(rep['unchecked']))
+    if rep.get('unreadable'):
+        u = rep['unreadable']
+        lines.append(f"skipped {len(u)} instance sublayer{'s' if len(u) > 1 else ''} Figma lists but cannot read "
+                     f"({', '.join(u[:3])}{', +' + str(len(u) - 3) if len(u) > 3 else ''})")
     return '\n'.join(lines)
 
 

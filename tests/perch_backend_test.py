@@ -153,6 +153,36 @@ class PerchBackend(Harness):
             r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
             self.assertTrue(r.stderr.splitlines()[-1].startswith('hint: ' + fix), r.stderr)
 
+    def test_a_walk_that_reaches_a_broken_instance_sublayer_names_the_guard(self):
+        for message in (
+                'in findAll: "findAll" callback crashed: in get_name: The node (instance sublayer or table cell) with id "I4:1227;4:537" does not exist',
+                'in findAll: "findAll" callback crashed: in get_characters: The node (instance sublayer or table cell) with id "I17:7588;8:189" does not exist',
+                'in findOne: "findOne" callback crashed: in get_name: The node (instance sublayer or table cell) with id "I4:1223;4:406" does not exist'):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith(
+                'hint: the walk reached an instance sublayer Figma lists but cannot read'), r.stderr)
+            self.assertIn('findAll(n => { try { return <test> } catch (e) { return false } })', r.stderr)
+
+    def test_private_plugin_data_names_the_shared_pair(self):
+        for message in (
+                'in setPluginData: Cannot set private plugin data in a plugin without an ID. Make sure your plugin manifest has a valid "id" field.',
+                'in findAll: "findAll" callback crashed: in getPluginData: Cannot get private plugin data in a plugin without an ID. '
+                'Make sure your plugin manifest has a valid "id" field.'):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith(
+                "hint: scripts run in a plugin without a manifest id, so private plugin data is refused: "
+                "node.setSharedPluginData('<ns>', key, value) and node.getSharedPluginData('<ns>', key)"), r.stderr)
+
+    def test_a_missing_fx_helper_names_the_nearest_one(self):
+        for message, fix in (
+                ('TypeError: __fx.frmae is not a function', '__fx has no frmae; did you mean __fx.frame?'),
+                ('TypeError: window.__fx.autolayout is not a function', '__fx has no autolayout; did you mean __fx.autoLayout?'),
+                ('TypeError: __fx.createText is not a function', '__fx has no createText; did you mean __fx.text?'),
+                ('TypeError: __fx.rectangle is not a function', '__fx has no rectangle; its helpers are recon, inventory, frame, ')):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith('hint: ' + fix), r.stderr)
+            self.assertTrue(r.stderr.endswith(' (references/execution.md lists each helper and its options)\n'), r.stderr)
+
     def test_a_3d_validation_error_names_the_shape(self):
         for message, fix in (
                 ('in set_transform3d: Property "transform3d" failed validation: Required value missing at .translateZ',

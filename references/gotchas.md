@@ -189,6 +189,7 @@ label.visible;                                                            // thr
 const tab = await figma.getNodeByIdAsync(window.__batchState.tabId);
 const label = tab.findOne(n => n.name === 'Label');
 ```
+A sublayer can also break for good: walks still list it and its `type` reads, but every other read throws, in every eval. Guard the walk: `page.findAll(n => { try { return n.type === 'TEXT' && n.characters.includes('5:54') } catch (e) { return false } })`. `__fx.audit` and `figma_fidelity.py` skip such layers and list their ids.
 
 ## 19. A cloned template's text: `findAll` also finds copies in hidden layers and instances
 A template keeps old text in hidden layers and inside instances (ids starting with `I`). The first match by prefix is often one of those: `characters` takes the write and the visible slide does not change.

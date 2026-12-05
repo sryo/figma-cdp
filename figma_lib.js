@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 18;
+  var V = 20;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -55,6 +55,68 @@
     return out;
   }
   function state() { window.__batchState = window.__batchState || {}; return window.__batchState; }
+
+  // ---- options
+
+  // The keys each helper's options object (its last parameter) takes; an exported helper given any
+  // other key fails before it changes anything.
+  var PLACE = ' abs x y constraints', LAYOUT = 'dir gap pad align justify wrap w h';
+  var OPTS = {
+    recon: 'nodeId depth maxChars props', inventory: 'match maxChars scope fresh',
+    frame: 'parent name ' + LAYOUT + ' fill stroke strokeWeight radius clip component' + PLACE, autoLayout: LAYOUT,
+    text: 'parent name family weight size lineHeight textStyle color w align' + PLACE,
+    svg: 'parent name vars color', icon: 'parent name component color set', linkCopies: 'master name',
+    instance: 'parent name w h' + PLACE, findText: 'nth instances hidden', react: 'append',
+    overlayFrame: 'base name items scrim page', audit: 'limit',
+  };
+  var RETURNS_NODE = { frame: 1, autoLayout: 1, text: 1, instance: 1, icon: 1, svg: 1, overlayFrame: 1 };
+  function dist(a, b) {
+    var d = [], i, j, prev, t;
+    for (j = 0; j <= b.length; j++) d[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      prev = d[0]; d[0] = i;
+      for (j = 1; j <= b.length; j++) { t = d[j]; d[j] = Math.min(t + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; }
+    }
+    return d[b.length];
+  }
+  // The name nearest s by edit distance (any case): within 2 edits, or one starts with the other,
+  // or s contains it; a shared start wins a tie. null when none is near.
+  function closest(s, names) {
+    var low = String(s).toLowerCase(), best = null, bd = 1e9;
+    names.forEach(function (n) {
+      var c = n.toLowerCase(), d = dist(low, c), pre = low.indexOf(c) === 0 || c.indexOf(low) === 0;
+      if (!(d <= 2 || pre || (c.length > 1 && low.indexOf(c) >= 0))) return;
+      if (pre) d -= 0.5;
+      if (d < bd) { bd = d; best = n; }
+    });
+    return best;
+  }
+  // The first key of o not in keys, as an error message naming where and what to use; null when all are known.
+  function unknownKey(where, o, keys, onNode) {
+    if (!o || typeof o !== 'object') return null;
+    var k = Object.keys(o).filter(function (x) { return keys.indexOf(x) < 0; })[0];
+    if (k == null) return null;
+    var near = closest(k, keys);
+    return 'unknown option ' + k + ' for ' + where + '; ' + (near ? 'did you mean ' + near + '? ' : '') +
+      where + ' takes ' + keys.join(', ') + (onNode ? '; set any other property on the node it returns' : '');
+  }
+  function checkKeys(where, o, keys) { var e = unknownKey(where, o, keys); if (e) throw new Error(e); }
+  // fn with its options checked first: an async helper rejects, findText returns its {error}.
+  function checked(name, fn) {
+    var keys = OPTS[name].split(' '), at = fn.length - 1;
+    OPTS[name] = { at: at, keys: keys };
+    return function () {
+      var e = unknownKey(name, arguments[at], keys, RETURNS_NODE[name]);
+      if (!e) return fn.apply(this, arguments);
+      return name === 'findText' ? miss(e) : Promise.reject(new Error(e));
+    };
+  }
+  // A failed lookup: {error}, which also throws when its characters are read or written.
+  function miss(msg) {
+    var out = { error: msg }, refuse = function () { throw new Error(msg); };
+    Object.defineProperty(out, 'characters', { get: refuse, set: refuse });
+    return out;
+  }
 
   async function node(ref) {
     if (ref && typeof ref === 'object') return ref;
@@ -237,8 +299,13 @@
 
   // ---- structure
 
+  // A broken instance sublayer: walks still list it and its type reads, but any other read throws.
+  function broken(n) {
+    try { n.visible; n.parent; return false; } catch (e) { return true; }
+  }
   // Shape of a subtree two levels deep: "FRAME:H[TEXT,FRAME:V[TEXT,TEXT]]"; c.n counts the levels below n.
   function shape(n, d, c) {
+    if (broken(n)) return '?';
     var s = n.type + (isAL(n) ? ':' + n.layoutMode.charAt(0) : '');
     if (d > 0) c.n++;
     if (d < 2 && n.children && n.children.length) {
@@ -286,6 +353,7 @@
         if (isAL(n)) {
           r.auto.push(n);
           n.children.forEach(function (c) {
+            if (broken(c)) return;
             if (c.layoutPositioning === 'ABSOLUTE') {
               r.abs.push(c);
               if (isDefaultConstraint(c)) r.absDefault.push(c);
@@ -865,6 +933,7 @@
   async function action(d) {
     if (d === 'back') return { type: 'BACK' };
     if (d === 'close') return { type: 'CLOSE' };
+    checkKeys('react do', d, ['to', 'nav', 'anim', 'ms']);
     var nav = NAV[d.nav || 'navigate'];
     if (!nav) throw new Error('react: unknown nav ' + d.nav + ' (navigate, overlay, swap, change, scroll)');
     var dest = await node(d.to);
@@ -878,7 +947,10 @@
   async function react(n, list, o) {
     n = await node(n);
     var rs = [];
-    for (var i = 0; i < list.length; i++) rs.push({ trigger: trigger(list[i].on), actions: [await action(list[i].do)] });
+    for (var i = 0; i < list.length; i++) {
+      checkKeys('react entry', list[i], ['on', 'do']);
+      rs.push({ trigger: trigger(list[i].on), actions: [await action(list[i].do)] });
+    }
     var named = {};
     rs.forEach(function (r) { named[triggerKey(r.trigger)] = 1; });
     var keep = o && o.append ? (n.reactions || []).filter(function (r) { return !named[triggerKey(r.trigger)]; })
@@ -889,6 +961,7 @@
   // An overlay that opens in place: the size of base, see-through, items at their x / y in base's
   // coordinates over a Scrim that closes on click, Esc closing it. Replaces a same-named frame on the page.
   async function overlayFrame(o) {
+    (o.items || []).forEach(function (it) { if (it.node) checkKeys('overlayFrame item', it, ['node', 'x', 'y']); });
     var base = await node(o.base), pg = o.page ? await node(o.page) : base.parent;
     pg.children.filter(function (c) { return c.name === o.name; }).forEach(function (c) { c.remove(); });
     var f = figma.createFrame();
@@ -988,7 +1061,12 @@
     o = o || {};
     var lim = o.limit || 5;
     var root = rootId ? await node(rootId) : figma.currentPage;
-    var nodes = (root.type === 'PAGE' ? [] : [root]).concat(root.findAll ? root.findAll() : []);
+    var unreadable = [];
+    var nodes = (root.type === 'PAGE' ? [] : [root]).concat(root.findAll ? root.findAll() : []).filter(function (n) {
+      if (!broken(n)) return true;
+      try { unreadable.push(n.id); } catch (e) { unreadable.push('?'); }
+      return false;
+    });
     var m = measure(nodes), own = m.own, idx = await colorIndex();
     var lists = {
       rawRepeats: [], fixedInFlow: [], absDefaultConstraints: m.absDefault.slice(), groups: [], defaultNames: m.defaultNamed,
@@ -999,7 +1077,7 @@
     lists.fixedInFlow = m.fixedFlow.filter(function (c) { return c.type !== 'INSTANCE' && c.type !== 'TEXT'; });
     m.containers.forEach(function (f) {
       if (isAL(f)) return;
-      f.children.forEach(function (c) { if (!SHAPES[c.type] && isDefaultConstraint(c)) lists.absDefaultConstraints.push(c); });
+      f.children.forEach(function (c) { if (!SHAPES[c.type] && !broken(c) && isDefaultConstraint(c)) lists.absDefaultConstraints.push(c); });
     });
     own.forEach(function (n) {
       var p = n.parent;
@@ -1024,7 +1102,7 @@
       });
       if (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && !isVariant(n))) {
         var d = defs(n), used = {};
-        [n].concat(n.findAll()).forEach(function (x) {
+        [n].concat(n.findAll()).filter(function (x) { return !broken(x); }).forEach(function (x) {
           var r = x.componentPropertyReferences;
           if (r) Object.keys(r).forEach(function (k) { used[r[k]] = 1; });
         });
@@ -1049,8 +1127,12 @@
       autoLayoutShare: share(m.auto.length, m.containers.length) };
     var text = Object.keys(ids).map(function (k) {
       return k + ' ' + counts[k] + ' [' + ids[k].join(',') + (more[k] ? ',...' : '') + '] -> ' + AUDIT_FIX[k];
-    }).join('\n');
-    return { root: root.id, nodes: nodes.length, counts: counts, shares: shares, ids: ids, text: text };
+    });
+    if (unreadable.length) {
+      text.push('skipped ' + unreadable.length + ' instance sublayer' + (unreadable.length > 1 ? 's' : '') +
+        ' Figma lists but cannot read [' + unreadable.slice(0, lim).join(',') + (unreadable.length > lim ? ',...' : '') + ']');
+    }
+    return { root: root.id, nodes: nodes.length, counts: counts, shares: shares, ids: ids, unreadable: unreadable, text: text.join('\n') };
   }
 
   // ---- presence: parallel workers share one tab; figma_run.py --ns <NS> names the worker
@@ -1154,11 +1236,6 @@
   // skipped unless o.hidden / o.instances. No match: {error}, which also throws when written to.
   function findText(root, prefix, o) {
     o = o || {};
-    function miss(msg) {
-      var out = { error: msg }, refuse = function () { throw new Error(msg); };
-      Object.defineProperty(out, 'characters', { get: refuse, set: refuse });
-      return out;
-    }
     if (!root || !root.findAllWithCriteria) return miss('findText(root, prefix): root is a node with children (a frame, page or instance), not an id');
     var want = String(prefix).trim().toLowerCase(), nth = o.nth || 0, hits = [], hidden = 0, nested = 0;
     root.findAllWithCriteria({ types: ['TEXT'] }).forEach(function (t) {
@@ -1191,5 +1268,7 @@
     solidPaints: solidPaints, inInstance: inInstance, inComponent: inComponent, DEFAULT_NAME: DEFAULT_NAME, CODE_TYPES: CODE_TYPES,
     presence: presence, stale: stale, image: image, findText: findText,
   };
+  Object.keys(OPTS).forEach(function (k) { window.__fx[k] = checked(k, window.__fx[k]); });
+  window.__fx.OPTS = OPTS;
   watch();
 })();

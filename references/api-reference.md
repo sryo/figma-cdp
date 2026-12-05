@@ -122,7 +122,7 @@ toString(): string
 getCSSAsync(): P<{[key]: string}>
 getTopLevelFrame(): FrameNode|undefined
 // PluginDataMixin:
-getPluginData(key)/setPluginData(key, val)/getPluginDataKeys()
+getPluginData(key)/setPluginData(key, val)/getPluginDataKeys()  // refused here (no manifest id): use the shared pair
 getSharedPluginData(ns, key)/setSharedPluginData(ns, key, val)/getSharedPluginDataKeys(ns)
 setRelaunchData(data)/getRelaunchData()
 ```

@@ -216,7 +216,9 @@ HINTS = [
     (r'FILL can only be set on children of auto-layout', 'appendChild into the auto-layout parent first, then set layoutSizing* = "FILL" (gotchas #1)'),
     (r'HUG can only be set on auto-layout', 'HUG needs an auto-layout frame or a text node; set layoutMode first (gotchas #1)'),
     (r'Use node\.getMainComponentAsync', 'await inst.getMainComponentAsync() (an async findOne callback can\'t await it: collect the instances, then await each)'),
-    (r'instance sublayer or table cell\) with id', 'an id starting with I is an instance sublayer, rebuilt when setProperties or a swap changes the instance: collect what you need before changing properties, or find it again from the instance after each change (gotchas #18)'),
+    (r'private plugin data in a plugin without an ID', "scripts run in a plugin without a manifest id, so private plugin data is refused: node.setSharedPluginData('<ns>', key, value) and node.getSharedPluginData('<ns>', key) work, with a namespace of 3+ alphanumeric characters (findAllWithCriteria takes sharedPluginData: {namespace})"),
+    (r'callback crashed: in get_\w+: The node \(instance sublayer', 'the walk reached an instance sublayer Figma lists but cannot read (a fresh eval fails on it too; only its type reads): guard the callback, findAll(n => { try { return <test> } catch (e) { return false } }), and read each match inside try/catch (gotchas #18)'),
+    (r'instance sublayer or table cell\) with id', 'an id starting with I is an instance sublayer, rebuilt when setProperties or a swap changes the instance: collect what you need before changing properties, or find it again from the instance after each change; if a fresh eval fails on it too, it is broken in the file: read it inside try/catch and skip it (gotchas #18)'),
     (r'does not exist|has been removed', 'a node object went stale or was deleted; re-fetch it with await figma.getNodeByIdAsync(id) in this eval (gotchas #15)'),
     (r'documentAccess: dynamic-page|has not been explicitly loaded', 'use await figma.getNodeByIdAsync(id) or await page.loadAsync() instead of the sync API'),
     (r'(inside of |is )an instance|cannot be overridden in an instance', 'instance children are fixed: edit the main component, or set text/property overrides on the instance'),
@@ -229,15 +231,51 @@ HINTS = [
     (r'set_scene3d', 'scene3d is null or {perspective: <px>, preserve3d: <boolean>}, both required, on a frame, component or instance (references/motion.md)'),
     (r'set_transformOrigin', "transformOrigin is {x: {unit: 'PERCENT'|'PIXELS', value}, y: {unit, value}} (references/motion.md)"),
     (r'must be in the same page as the parent', 'nodes on two pages: create them with parent: on the target page, or await figma.setCurrentPageAsync(page) first'),
+    (r'__fx\.(\w+) is not a function', '{fx} (references/execution.md lists each helper and its options)'),
 ]
+
+def edits(a, b):
+    """Levenshtein distance between a and b."""
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, cb in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+    return row[-1]
+
+def closest(name, names):
+    """The name nearest name by edit distance (any case): within 2 edits, or one starts with the other, or
+    name contains it; a shared start wins a tie. None when none is near. figma_lib.js's closest() is the same."""
+    low, best = name.lower(), None
+    for n in names:
+        c = n.lower()
+        d, pre = edits(low, c), low.startswith(c) or c.startswith(low)
+        if d <= 2 or pre or (len(c) > 1 and c in low):
+            d -= 0.5 if pre else 0
+            if best is None or d < best[0]:
+                best = (d, n)
+    return best and best[1]
+
+def fx_helpers():
+    """The helper names figma_lib.js puts on window.__fx."""
+    with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'figma_lib.js'), encoding='utf-8') as f:
+        block = re.search(r'window\.__fx = \{(.*?)\};', f.read(), re.S)
+    return [k for k in re.findall(r'(\w+):', block.group(1)) if k[0].islower() and k != 'v'] if block else []
+
+def fx_fix(name):
+    """What to call instead of a missing __fx.<name>."""
+    names = fx_helpers()
+    near = closest(name, names)
+    return f'__fx has no {name}; ' + (f'did you mean __fx.{near}?' if near else 'its helpers are ' + ', '.join(names))
 
 def hint(error):
     """The fix for a known Plugin API error message (its first line; a stack follows), as one
     'hint: ...' line, or None."""
     message = (error or '').split('\n', 1)[0]
     for pattern, fix in HINTS:
-        if re.search(pattern, message):
-            return f'hint: {fix}'
+        m = re.search(pattern, message)
+        if m:
+            return 'hint: ' + fix.replace('{fx}', fx_fix(m.group(1)) if '{fx}' in fix else '')
     return None
 
 def journal(rid, file, label, source, ok, out):
