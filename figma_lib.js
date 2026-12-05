@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 18;
+  var V = 19;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -296,8 +296,13 @@
 
   // ---- structure
 
+  // A broken instance sublayer: walks still list it and its type reads, but any other read throws.
+  function broken(n) {
+    try { n.visible; n.parent; return false; } catch (e) { return true; }
+  }
   // Shape of a subtree two levels deep: "FRAME:H[TEXT,FRAME:V[TEXT,TEXT]]"; c.n counts the levels below n.
   function shape(n, d, c) {
+    if (broken(n)) return '?';
     var s = n.type + (isAL(n) ? ':' + n.layoutMode.charAt(0) : '');
     if (d > 0) c.n++;
     if (d < 2 && n.children && n.children.length) {
@@ -345,6 +350,7 @@
         if (isAL(n)) {
           r.auto.push(n);
           n.children.forEach(function (c) {
+            if (broken(c)) return;
             if (c.layoutPositioning === 'ABSOLUTE') {
               r.abs.push(c);
               if (isDefaultConstraint(c)) r.absDefault.push(c);
@@ -1046,7 +1052,12 @@
     o = o || {};
     var lim = o.limit || 5;
     var root = rootId ? await node(rootId) : figma.currentPage;
-    var nodes = (root.type === 'PAGE' ? [] : [root]).concat(root.findAll ? root.findAll() : []);
+    var unreadable = [];
+    var nodes = (root.type === 'PAGE' ? [] : [root]).concat(root.findAll ? root.findAll() : []).filter(function (n) {
+      if (!broken(n)) return true;
+      try { unreadable.push(n.id); } catch (e) { unreadable.push('?'); }
+      return false;
+    });
     var m = measure(nodes), own = m.own, idx = await colorIndex();
     var lists = {
       rawRepeats: [], fixedInFlow: [], absDefaultConstraints: m.absDefault.slice(), groups: [], defaultNames: m.defaultNamed,
@@ -1057,7 +1068,7 @@
     lists.fixedInFlow = m.fixedFlow.filter(function (c) { return c.type !== 'INSTANCE' && c.type !== 'TEXT'; });
     m.containers.forEach(function (f) {
       if (isAL(f)) return;
-      f.children.forEach(function (c) { if (!SHAPES[c.type] && isDefaultConstraint(c)) lists.absDefaultConstraints.push(c); });
+      f.children.forEach(function (c) { if (!SHAPES[c.type] && !broken(c) && isDefaultConstraint(c)) lists.absDefaultConstraints.push(c); });
     });
     own.forEach(function (n) {
       var p = n.parent;
@@ -1082,7 +1093,7 @@
       });
       if (n.type === 'COMPONENT_SET' || (n.type === 'COMPONENT' && !isVariant(n))) {
         var d = defs(n), used = {};
-        [n].concat(n.findAll()).forEach(function (x) {
+        [n].concat(n.findAll()).filter(function (x) { return !broken(x); }).forEach(function (x) {
           var r = x.componentPropertyReferences;
           if (r) Object.keys(r).forEach(function (k) { used[r[k]] = 1; });
         });
@@ -1107,8 +1118,12 @@
       autoLayoutShare: share(m.auto.length, m.containers.length) };
     var text = Object.keys(ids).map(function (k) {
       return k + ' ' + counts[k] + ' [' + ids[k].join(',') + (more[k] ? ',...' : '') + '] -> ' + AUDIT_FIX[k];
-    }).join('\n');
-    return { root: root.id, nodes: nodes.length, counts: counts, shares: shares, ids: ids, text: text };
+    });
+    if (unreadable.length) {
+      text.push('skipped ' + unreadable.length + ' instance sublayer' + (unreadable.length > 1 ? 's' : '') +
+        ' Figma lists but cannot read [' + unreadable.slice(0, lim).join(',') + (unreadable.length > lim ? ',...' : '') + ']');
+    }
+    return { root: root.id, nodes: nodes.length, counts: counts, shares: shares, ids: ids, unreadable: unreadable, text: text.join('\n') };
   }
 
   // ---- presence: parallel workers share one tab; figma_run.py --ns <NS> names the worker

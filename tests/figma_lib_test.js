@@ -13,7 +13,7 @@ const LIB = fs.readFileSync(path.join(__dirname, '..', 'figma_lib.js'), 'utf8');
 // The version figma_lib.js stamps (`var V = n;`) and the file's hash at that version. Any edit
 // changes the hash: bump V in figma_lib.js so tabs holding the old copy replace it, then pin the
 // new pair here.
-const PIN = { v: 18, sha: '1df4932d36dcbaff' };
+const PIN = { v: 19, sha: '4dbbaba3a343bf71' };
 
 function load(src) { (0, eval)(src || LIB); return window.__fx; }
 function fresh() {
