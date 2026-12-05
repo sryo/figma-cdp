@@ -362,3 +362,5 @@ Each drop down a rung is one divergence-report entry.
 - **Stacking inside non-positioned wrappers.** Paint order is per sibling list: a raised box inside a static wrapper does not rise above the wrapper's later siblings.
 - **3D transforms.** Kept as `transform3d` / `scene3d` when they fit Figma's fixed order. Not carried: a `perspective-origin` off the parent's centre (Figma looks from the frame's centre), a `perspective()` inside the element's own `transform`, and 3D scale or skew (the last two flagged `transform`, the layer left flat). A tilted child of a component instance keeps its `transform3d`; the instance gets no `scene3d`.
 - **Still out:** CSS-variable / design-token recovery (computed values only — nothing binds to Figma variables), cross-origin iframes, native AXTree (Semantic layer → upgrade path).
+
+`import` stamps the root with its page and width and refuses a page the current page already shows (by that stamp, or 60% of its texts at that width) with `screen_exists`, naming the screen and the in-place paths, cheapest first. `--new` imports a separate copy anyway: the costliest path.

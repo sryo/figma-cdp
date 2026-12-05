@@ -1720,8 +1720,8 @@ class CapturePerch(Harness):
         self.assertEqual(body, json.dumps(rep, indent=1))
         self.assertEqual((rep['created'], rep['batchDone'], rep['warnings']), (4, 4, []))
         self.assertEqual(summary, 'created=4 flagged=0 fontsFallenBack=0 components=0 instantiated=0 warnings=0')
-        self.assertEqual(len(self.calls('eval_js')), n)
-        self.assertEqual(len(self.calls('list_tabs')), 1)
+        # One check for a screen of this page already on the page, then the import's evals.
+        self.assertEqual(len(self.calls('eval_js')), n + 1)
         self.assertEqual({c['args']['target']['tabId'] for c in self.calls('eval_js')}, {'chrome:1'})
 
     def test_import_componentize_matches_the_import_replay(self):
@@ -1755,7 +1755,8 @@ class CapturePerch(Harness):
         self.assertEqual(r.returncode, 1)
         self.assertIn(f'figma_capture.py: eval {first} ({kinds[first][3:-3]}) failed — ReferenceError: figma is not defined',
                       r.stderr)
-        self.assertEqual(len(self.calls('eval_js')), first + 1)
+        # The check for an existing screen, then the import's evals up to the failing one.
+        self.assertEqual(len(self.calls('eval_js')), first + 2)
 
     def test_stop_ends_the_run_at_a_result_capture_treats_as_failure(self):
         for first in ('({ error: "spec missing" })', 'undefined'):

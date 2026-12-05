@@ -536,5 +536,84 @@ class Componentize(unittest.TestCase):
         self.assertEqual(len(out['report']['warnings']), 1)
 
 
+class ExistingScreenTest(unittest.TestCase):
+    """A page already in the file is brought up to date in place, never imported again:
+    import finds its screen by the stamp an import leaves on the root, or, for a screen
+    made before stamps, by most of the capture's texts at the same width, and refuses
+    with the cheapest path first. Live (2026-12-05) a brief said "replace the screens"
+    and a worker re-captured whole pages that only needed copy edits."""
+
+    def then(self, *js):
+        """Import capture_spec.json into the stub, run js evals after it, return their results."""
+        files = []
+        try:
+            for src in js:
+                with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False) as f:
+                    f.write(src)
+                files.append(f.name)
+            flags = [x for f in files for x in ('--then', f)]
+            return run_stub(SPEC, *flags)
+        finally:
+            for f in files:
+                os.unlink(f)
+
+    def test_import_stamps_the_root_with_its_page_and_width(self):
+        out = run_stub(SPEC)
+        self.assertEqual(out['tree'][-1].get('capture'), {'url': 'file://tests/capture_fixture.html', 'width': 960})
+
+    def test_a_stamped_screen_is_found_after_a_rename(self):
+        rename = "(async () => { figma.currentPage.children[0].name = 'Escritorio / 02 Quadra'; return 1; })()"
+        out = self.then(rename, figma_capture.existing_eval(load_spec()))
+        found = out['then'][1]['found']
+        self.assertEqual((found['name'], found['by']), ('Escritorio / 02 Quadra', 'stamp'))
+
+    def test_an_unstamped_screen_is_found_by_its_texts_at_that_width(self):
+        unstamp = "(async () => { const f = figma.currentPage.children[0]; f.setSharedPluginData('figma_cdp', 'capture', ''); f.name = 'Viejo'; return 1; })()"
+        out = self.then(unstamp, figma_capture.existing_eval(load_spec()))
+        found = out['then'][1]['found']
+        self.assertEqual((found['name'], found['by']), ('Viejo', 'text'))
+        self.assertGreaterEqual(found['share'], 0.6)
+
+    def test_another_width_or_page_is_not_the_same_screen(self):
+        spec = load_spec()
+        spec['meta']['viewport']['w'] = 390
+        spec['meta']['url'] = 'file://tests/other.html'
+        self.assertIsNone(self.then(figma_capture.existing_eval(spec))['then'][0]['found'])
+
+    def run_import(self, found, *extra):
+        calls = []
+        def fake(evals, file, timeout):
+            calls.append([k for k, _ in evals])
+            return [({'found': found}, None)] if calls[-1] == ['existing'] else [({'created': 1}, None)] * len(evals)
+        a = figma_capture.main_parser().parse_args(['import', SPEC, '--file', 'KEY', *extra])
+        real, figma_capture.run_perch = figma_capture.run_perch, fake
+        try:
+            try:
+                figma_capture.import_spec(a)
+                return calls, None
+            except SystemExit as e:
+                return calls, str(e.code)
+        finally:
+            figma_capture.run_perch = real
+
+    def test_import_refuses_an_existing_screen_naming_the_cheapest_path_first(self):
+        calls, err = self.run_import({'id': '12:34', 'name': 'Escritorio / 02 Quadra', 'by': 'stamp'})
+        self.assertEqual(calls, [['existing']], 'nothing is imported')
+        self.assertTrue(err.startswith('screen_exists: "Escritorio / 02 Quadra" (12:34) already shows file://tests/capture_fixture.html at 960'), err)
+        cheap, mid, dear = (err.index('figma_fidelity.py /tmp/figma_source_'), err.index('figma_fidelity.py --elements'), err.index('--new'))
+        self.assertLess(cheap, mid)
+        self.assertLess(mid, dear)
+        self.assertIn(SPEC + ' 12:34 --file KEY', err)
+
+    def test_import_goes_on_when_no_screen_shows_the_page_and_new_skips_the_check(self):
+        calls, err = self.run_import(None)
+        self.assertIsNone(err)
+        self.assertEqual(calls[0], ['existing'])
+        self.assertEqual(calls[1][0], 'reset')
+        calls, err = self.run_import({'id': '1:2', 'name': 'x', 'by': 'stamp'}, '--new')
+        self.assertIsNone(err)
+        self.assertEqual(calls[0][0], 'reset', '--new runs no check')
+
+
 if __name__ == '__main__':
     unittest.main()

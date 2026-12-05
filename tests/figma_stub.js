@@ -119,6 +119,9 @@ function createFigma() {
       findAll(fn) { const out = []; walk(proxy, (n) => { if (n !== proxy && (!fn || fn(n))) out.push(n); }); return out; },
       findOne(fn) { let hit = null; walk(proxy, (n) => { if (!hit && n !== proxy && fn(n)) hit = n; }); return hit; },
       findChildren(fn) { return t.children.filter((c) => !fn || fn(c)); },
+      // Shared plugin data: any plugin, no manifest id needed.
+      setSharedPluginData(ns, k, v) { (t._spd = t._spd || {})[ns + '/' + k] = String(v); },
+      getSharedPluginData(ns, k) { return (t._spd && t._spd[ns + '/' + k]) || ''; },
       findAllWithCriteria(q) {
         (q.types || []).forEach((ty) => { if (NO_CRITERIA[ty]) throw new Error('in findAllWithCriteria: Property "criteria" failed validation: Invalid option at .types[0]'); });
         return api.findAll((n) => !q.types || q.types.indexOf(n.type) !== -1);

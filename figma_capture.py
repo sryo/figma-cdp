@@ -339,6 +339,54 @@ def run_perch(evals, file, timeout):
                       'stop': True}, wait=(timeout + 70) * len(sources) + 30)
     return perch_results(out)
 
+# A screen already made from this page, at this width: its root's import stamp, else (made
+# before stamps, or by hand) at least EXISTING_SHARE of the capture's texts in one frame that
+# wide. Top-level frames and frames in top-level sections; returns {found: {id, name, by, share?} or null}.
+EXISTING_SHARE = 0.6
+
+def existing_eval(spec):
+    meta = spec.get('meta') or {}
+    texts, seen = [], set()
+    for n in spec.get('nodes') or []:
+        t = ' '.join(str(n.get('text') or '').split())[:200]
+        if len(t) >= 2 and t not in seen:
+            seen.add(t)
+            texts.append(t)
+    q = {'url': meta.get('url') or '', 'width': (meta.get('viewport') or {}).get('w') or 0, 'texts': texts[:400], 'share': EXISTING_SHARE}
+    return ('(async function () {\n  var Q = ' + js(q) + ';\n'
+            '  var norm = function (s) { return String(s).replace(/\\s+/g, " ").trim(); };\n'
+            '  var frames = [];\n'
+            '  figma.currentPage.children.forEach(function (c) {\n'
+            '    if (c.type === "SECTION") c.children.forEach(function (k) { if (k.type === "FRAME" || k.type === "COMPONENT") frames.push(k); });\n'
+            '    else if (c.type === "FRAME" || c.type === "COMPONENT") frames.push(c);\n'
+            '  });\n'
+            '  var best = null;\n'
+            '  for (var i = 0; i < frames.length; i++) {\n'
+            '    var f = frames[i], stamp = null;\n'
+            '    try { stamp = JSON.parse(f.getSharedPluginData("figma_cdp", "capture") || "null"); } catch (e) {}\n'
+            '    if (stamp && stamp.url === Q.url && Math.abs(stamp.width - Q.width) <= 1) return { found: { id: f.id, name: f.name, by: "stamp" } };\n'
+            '    if (!Q.texts.length || Math.abs(f.width - Q.width) > 1) continue;\n'
+            '    var have = {};\n'
+            '    f.findAllWithCriteria({ types: ["TEXT"] }).forEach(function (t) { have[norm(t.characters)] = 1; });\n'
+            '    var hit = Q.texts.filter(function (t) { return have[t]; }).length, share = Math.round(100 * hit / Q.texts.length) / 100;\n'
+            '    if (share >= Q.share && (!best || share > best.share)) best = { id: f.id, name: f.name, by: "text", share: share };\n'
+            '  }\n'
+            '  return { found: best };\n'
+            '})()')
+
+
+def existing_error(found, spec_path, meta, file):
+    """screen_exists, with the ways on, the cheapest first."""
+    url, width = meta.get('url') or '?', (meta.get('viewport') or {}).get('w') or '?'
+    why = 'its import stamp' if found.get('by') == 'stamp' else f"{round(100 * found.get('share', 0))}% of its texts"
+    f = f' --file {file}' if file else ''
+    return (f'screen_exists: "{found["name"]}" ({found["id"]}) already shows {url} at {width} ({why}). '
+            f'Bring it up to date in place, not by importing it again. Cheapest first: '
+            f'copy only, diff the source: figma_fidelity.py /tmp/figma_source_<slug>.json {found["id"]}{f} (figma_source.py makes it), then edit those texts; '
+            f'layout or visuals, diff this capture: figma_fidelity.py --elements {spec_path} {found["id"]}{f}, then patch those nodes (SKILL.md step 4); '
+            f'a separate fresh copy of the whole page, the costliest: import again with --new.')
+
+
 def import_spec(a):
     importer = read_sibling('figma_importer.js').decode()
     try:
@@ -376,6 +424,12 @@ def import_spec(a):
         print(f'dry-run: {len(evals)} evals written to {a.dry_run}')
         return
 
+    if not getattr(a, 'new', False):
+        # A check that fails lets the import go on: its own evals then name what is wrong.
+        (res, err), = run_perch([('existing', existing_eval(spec))], a.file, timeout_seconds(a.timeout))
+        found = (res or {}).get('found') if not err and isinstance(res, dict) else None
+        if found:
+            sys.exit(existing_error(found, a.spec, spec.get('meta') or {}, a.file))
     rows = run_perch(evals, a.file, timeout_seconds(a.timeout))
     last = None
     for n, (result, err) in enumerate(rows):
@@ -392,7 +446,7 @@ def import_spec(a):
 
 # ---------------------------------------------------------------- main
 
-def main():
+def main_parser():
     p = argparse.ArgumentParser(prog='figma_capture.py')
     sub = p.add_subparsers(dest='cmd', required=True)
     w = sub.add_parser('walk', help='walk a live URL into /tmp/figma_capture_<slug>.json')
@@ -418,9 +472,16 @@ def main():
                    help='node chunk budget, bytes of JSON (smaller only to exercise cross-chunk state)')
     i.add_argument('--file', default=os.environ.get('FIGMA_FILE'), help='Figma file URL or key')
     i.add_argument('--dry-run', metavar='DIR', help='write each eval to DIR/NN_<kind>.js instead of running')
+    i.add_argument('--new', action='store_true',
+                   help='import even when a screen of this page and width is already on the page (the costliest path; patch that one in place instead)')
     for sp in (w, i):
         sp.add_argument('--timeout', metavar='SECONDS',
                         help='how long an eval may await, 1 to 300 (default FIGMA_TIMEOUT, else 100)')
+    return p
+
+
+def main():
+    p = main_parser()
     args = p.parse_args()
     require_perch()
     walk(args) if args.cmd == 'walk' else import_spec(args)

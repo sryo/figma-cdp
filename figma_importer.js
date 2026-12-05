@@ -727,6 +727,9 @@
           node.fills = body && body.styles && body.styles.bg ? paint(body.styles.bg) : [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 } }];
         }
         node.clipsContent = true;
+        // The page and width it shows, so a later import of that page finds this screen
+        // and patches it instead (figma_capture.py existing_eval). Shared data: no manifest id needed.
+        try { node.setSharedPluginData('figma_cdp', 'capture', JSON.stringify({ url: meta.url || '', width: Math.round((meta.viewport && meta.viewport.w) || n.rect.w) })); } catch (e) {}
       }
     }
 

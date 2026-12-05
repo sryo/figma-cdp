@@ -19,6 +19,8 @@ const args = process.argv.slice(2);
 const specPath = args[0];
 const opt = (name) => { const k = args.indexOf(name); return k === -1 ? null : args[k + 1]; };
 const dumpPath = opt('--dump');
+// --then a.js (repeatable): run these evals after the import, in order; their results go in the dump's `then`.
+const thenFiles = args.map((a, k) => (a === '--then' ? args[k + 1] : null)).filter(Boolean);
 const helperArgs = [];
 if (args.includes('--componentize')) helperArgs.push('--componentize');
 if (opt('--chunk-bytes')) helperArgs.push('--chunk-bytes', opt('--chunk-bytes'));
@@ -63,6 +65,7 @@ function dumpNode(n) {
   if (n.layoutMode) out.layoutMode = n.layoutMode;
   if (n.layoutMode && n.layoutMode !== 'NONE') out.counterAlign = n.counterAxisAlignItems;
   if (n.type === 'TEXT') out.characters = n.characters;
+  if (n.getSharedPluginData && n.getSharedPluginData('figma_cdp', 'capture')) out.capture = JSON.parse(n.getSharedPluginData('figma_cdp', 'capture'));
   if (n.type === 'INSTANCE' && n.mainComponent) out.main = n.mainComponent.name;
   if (n.type === 'COMPONENT') out.props = Object.keys(n.componentPropertyDefinitions || {}).map((k) => k.split('#')[0]);
   if (n.children) out.children = n.children.map(dumpNode);
@@ -92,8 +95,10 @@ async function main() {
   let unresolved = 0;
   for (const k of Object.keys(ids)) if (!(await figma.getNodeByIdAsync(ids[k]))) unresolved++;
   const ok = last.created === spec.nodes.length && unresolved === 0;
+  const then = [];
+  for (const f of thenFiles) then.push(await eval(fs.readFileSync(f, 'utf8')));
   if (dumpPath) {
-    fs.writeFileSync(dumpPath, JSON.stringify({ tree: figma.currentPage.children.map(dumpNode), ids, report: last }));
+    fs.writeFileSync(dumpPath, JSON.stringify({ tree: figma.currentPage.children.map(dumpNode), ids, report: last, then }));
   }
   console.log(JSON.stringify({ ok, created: last.created, nodes: spec.nodes.length, flagged: byReason, types,
     images: imageCount, components: (last.components || []).length, instantiated: last.instantiated.length,
