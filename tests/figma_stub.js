@@ -218,6 +218,8 @@ function createFigma() {
         if (k === '_raw') return target;
         // A group Figma deleted when its last child left reads as gone, as in Figma.
         if (target._emptied && k === 'name') throw new Error('in get_name: The node with id "' + target.id + '" does not exist');
+        // A broken instance sublayer: walks still list it and its type reads, any other read throws.
+        if (target._broken && k !== 'type' && k !== 'id') throw new Error('in get_' + String(k) + ': The node (instance sublayer or table cell) with id "' + target.id + '" does not exist');
         if (k in api) return api[k];
         if (k === 'layoutSizingHorizontal') return target._sizing ? target._sizing.h : undefined;
         if (k === 'layoutSizingVertical') return target._sizing ? target._sizing.v : undefined;

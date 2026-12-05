@@ -359,6 +359,21 @@ class Collect(unittest.TestCase):
         rep = json.loads(self.fidelity(root, '--json', manifest=m).stdout)
         self.assertEqual(rep['count'], 0, rep['gaps'])
 
+    def test_a_broken_instance_sublayer_is_skipped_and_listed(self):
+        seeded = self.seed(
+            "await figma.loadFontAsync({ family: 'Inter', style: 'Regular' });\n"
+            "var card = figma.createComponent(); card.name = 'Card';\n"
+            "var t = figma.createText(); t.characters = 'Sign in'; card.appendChild(t);\n"
+            "var screen = figma.createFrame(); screen.name = 'Store';\n"
+            "var a = card.createInstance(); screen.appendChild(a); screen.appendChild(card.createInstance());\n"
+            "a.children[0]._raw._broken = true;\n"
+            "return { root: screen.id, broken: a.children[0].id };")
+        r = self.fidelity(seeded['root'], '--json')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)['unreadable'], [seeded['broken']])
+        r = self.fidelity(seeded['root'])
+        self.assertIn(f"skipped 1 instance sublayer Figma lists but cannot read ({seeded['broken']})", r.stdout)
+
     def test_a_card_with_no_override_still_misses_the_variant(self):
         root = self.seed(
             "var card = figma.createComponent(); card.name = 'Product card';\n"

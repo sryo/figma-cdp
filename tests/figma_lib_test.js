@@ -571,6 +571,22 @@ test('audit: a clean component-built screen has no problems', async () => {
   assert.ok(tk);
 });
 
+test('audit: a broken instance sublayer is skipped and listed', async () => {
+  const fx = fresh();
+  await fonts();
+  const chip = await fx.frame({ component: true, name: 'Chip', dir: 'H', pad: 4 });
+  const label = await fx.text('Chip', { parent: chip, name: 'Label' });
+  label.componentPropertyReferences = { characters: chip.addComponentProperty('Label', 'TEXT', 'Chip') };
+  const screen = await fx.frame({ name: 'Screen', dir: 'V', w: 375 });
+  const one = await fx.instance(chip.id, { Label: 'One' }, { parent: screen });
+  await fx.instance(chip.id, { Label: 'Two' }, { parent: screen });
+  const broken = one.children[0];
+  broken._raw._broken = true;
+  const a = await fx.audit(screen.id);
+  assert.deepEqual(a.unreadable, [broken.id]);
+  assert.match(a.text, /skipped 1 instance sublayer Figma lists but cannot read/);
+});
+
 test('audit: an auto-layout frame that clips its own content past its edge', async () => {
   const fx = fresh();
   const list = mkFrame(figma.currentPage, 'Covers', 'VERTICAL', 400, 160);

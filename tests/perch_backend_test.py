@@ -153,6 +153,16 @@ class PerchBackend(Harness):
             r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
             self.assertTrue(r.stderr.splitlines()[-1].startswith('hint: ' + fix), r.stderr)
 
+    def test_a_walk_that_reaches_a_broken_instance_sublayer_names_the_guard(self):
+        for message in (
+                'in findAll: "findAll" callback crashed: in get_name: The node (instance sublayer or table cell) with id "I4:1227;4:537" does not exist',
+                'in findAll: "findAll" callback crashed: in get_characters: The node (instance sublayer or table cell) with id "I17:7588;8:189" does not exist',
+                'in findOne: "findOne" callback crashed: in get_name: The node (instance sublayer or table cell) with id "I4:1223;4:406" does not exist'):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith(
+                'hint: the walk reached an instance sublayer Figma lists but cannot read'), r.stderr)
+            self.assertIn('findAll(n => { try { return <test> } catch (e) { return false } })', r.stderr)
+
     def test_a_missing_fx_helper_names_the_nearest_one(self):
         for message, fix in (
                 ('TypeError: __fx.frmae is not a function', '__fx has no frmae; did you mean __fx.frame?'),
