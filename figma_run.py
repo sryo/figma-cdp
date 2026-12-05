@@ -228,15 +228,51 @@ HINTS = [
     (r'set_scene3d', 'scene3d is null or {perspective: <px>, preserve3d: <boolean>}, both required, on a frame, component or instance (references/motion.md)'),
     (r'set_transformOrigin', "transformOrigin is {x: {unit: 'PERCENT'|'PIXELS', value}, y: {unit, value}} (references/motion.md)"),
     (r'must be in the same page as the parent', 'nodes on two pages: create them with parent: on the target page, or await figma.setCurrentPageAsync(page) first'),
+    (r'__fx\.(\w+) is not a function', '{fx} (references/execution.md lists each helper and its options)'),
 ]
+
+def edits(a, b):
+    """Levenshtein distance between a and b."""
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, cb in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+    return row[-1]
+
+def closest(name, names):
+    """The name nearest name by edit distance (any case): within 2 edits, or one starts with the other, or
+    name contains it; a shared start wins a tie. None when none is near. figma_lib.js's closest() is the same."""
+    low, best = name.lower(), None
+    for n in names:
+        c = n.lower()
+        d, pre = edits(low, c), low.startswith(c) or c.startswith(low)
+        if d <= 2 or pre or (len(c) > 1 and c in low):
+            d -= 0.5 if pre else 0
+            if best is None or d < best[0]:
+                best = (d, n)
+    return best and best[1]
+
+def fx_helpers():
+    """The helper names figma_lib.js puts on window.__fx."""
+    with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'figma_lib.js'), encoding='utf-8') as f:
+        block = re.search(r'window\.__fx = \{(.*?)\};', f.read(), re.S)
+    return [k for k in re.findall(r'(\w+):', block.group(1)) if k[0].islower() and k != 'v'] if block else []
+
+def fx_fix(name):
+    """What to call instead of a missing __fx.<name>."""
+    names = fx_helpers()
+    near = closest(name, names)
+    return f'__fx has no {name}; ' + (f'did you mean __fx.{near}?' if near else 'its helpers are ' + ', '.join(names))
 
 def hint(error):
     """The fix for a known Plugin API error message (its first line; a stack follows), as one
     'hint: ...' line, or None."""
     message = (error or '').split('\n', 1)[0]
     for pattern, fix in HINTS:
-        if re.search(pattern, message):
-            return f'hint: {fix}'
+        m = re.search(pattern, message)
+        if m:
+            return 'hint: ' + fix.replace('{fx}', fx_fix(m.group(1)) if '{fx}' in fix else '')
     return None
 
 def journal(rid, file, label, source, ok, out):

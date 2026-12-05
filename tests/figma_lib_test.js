@@ -13,7 +13,7 @@ const LIB = fs.readFileSync(path.join(__dirname, '..', 'figma_lib.js'), 'utf8');
 // The version figma_lib.js stamps (`var V = n;`) and the file's hash at that version. Any edit
 // changes the hash: bump V in figma_lib.js so tabs holding the old copy replace it, then pin the
 // new pair here.
-const PIN = { v: 17, sha: '68e0bee1efbef5bd' };
+const PIN = { v: 18, sha: '1df4932d36dcbaff' };
 
 function load(src) { (0, eval)(src || LIB); return window.__fx; }
 function fresh() {
@@ -356,6 +356,35 @@ test('frame: auto layout with padding shorthand, fill sizing in a parent, hug by
   await assert.rejects(fx.frame({ name: 'Bad', dir: 'V', w: 'stretchy' }), /sizing/);
   const al = await fx.autoLayout(box.id, { dir: 'H', pad: 4 });
   assert.deepEqual([al.layoutMode, al.paddingLeft, al.paddingTop], ['HORIZONTAL', 4, 4]);
+});
+
+test('options: an unknown key fails before anything is made, naming the helper and the nearest key', async () => {
+  const fx = fresh();
+  await fonts();
+  const before = figma.currentPage.children.length;
+  const takes = (h) => h + ' takes ' + fx.OPTS[h].keys.join(', ');
+  await assert.rejects(fx.frame({ name: 'Card', width: 100 }),
+    { message: 'unknown option width for frame; did you mean w? ' + takes('frame') + '; set any other property on the node it returns' });
+  await assert.rejects(fx.frame({ height: 10 }), /unknown option height for frame; did you mean h\?/);
+  await assert.rejects(fx.frame({ padding: 8 }), /did you mean pad\?/);
+  await assert.rejects(fx.frame({ cornerRadius: 8 }), /did you mean radius\?/);
+  await assert.rejects(fx.frame({ layoutMode: 'VERTICAL' }), (e) => e.message === 'unknown option layoutMode for frame; ' + takes('frame') + '; set any other property on the node it returns');
+  await assert.rejects(fx.text('Hi', { fontSize: 14 }), /unknown option fontSize for text; did you mean size\?/);
+  await assert.rejects(fx.text('Hi', { textAlign: 'center' }), /did you mean align\?/);
+  await assert.rejects(fx.autoLayout(mkFrame(figma.currentPage, 'Host'), { spacing: 8, gap: 4 }), /unknown option spacing for autoLayout/);
+  assert.equal(figma.currentPage.children.length, before + 1, 'only the host frame was made');
+  const set = buttonSet(figma.currentPage);
+  await assert.rejects(fx.instance(set.id, { Label: 'Go' }, { Parent: figma.currentPage }), /unknown option Parent for instance; did you mean parent\?/);
+  await assert.rejects(fx.recon({ node: '1:2' }), { message: 'unknown option node for recon; did you mean nodeId? ' + takes('recon') });
+  await assert.rejects(fx.audit(null, { max: 3 }), /unknown option max for audit; audit takes limit$/);
+  await assert.rejects(fx.react(set, [{ on: 'click', do: 'back' }], { add: true }), /unknown option add for react/);
+  await assert.rejects(fx.react(set, [{ on: 'click', do: { to: set.children[0], navigation: 'change' } }]), /unknown option navigation for react do; did you mean nav\?/);
+  await assert.rejects(fx.react(set, [{ when: 'click', do: 'back' }]), /unknown option when for react entry; react entry takes on, do/);
+  const miss = fx.findText(figma.currentPage, 'Button', { index: 1 });
+  assert.match(miss.error, /unknown option index for findText; findText takes nth, instances, hidden/);
+  assert.throws(() => { miss.characters = 'x'; }, /unknown option index/);
+  const t = await fx.frame({ name: 'Ok', w: 10, h: 10, dir: 'V' });
+  assert.deepEqual([t.width, t.layoutMode], [10, 'VERTICAL'], 'known keys still work, and frame passes its layout keys on');
 });
 
 test('text: loads its font, binds color by variable name, fills width, applies a text style', async () => {

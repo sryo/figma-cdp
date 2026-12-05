@@ -153,6 +153,16 @@ class PerchBackend(Harness):
             r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
             self.assertTrue(r.stderr.splitlines()[-1].startswith('hint: ' + fix), r.stderr)
 
+    def test_a_missing_fx_helper_names_the_nearest_one(self):
+        for message, fix in (
+                ('TypeError: __fx.frmae is not a function', '__fx has no frmae; did you mean __fx.frame?'),
+                ('TypeError: window.__fx.autolayout is not a function', '__fx has no autolayout; did you mean __fx.autoLayout?'),
+                ('TypeError: __fx.createText is not a function', '__fx has no createText; did you mean __fx.text?'),
+                ('TypeError: __fx.rectangle is not a function', '__fx has no rectangle; its helpers are recon, inventory, frame, ')):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith('hint: ' + fix), r.stderr)
+            self.assertTrue(r.stderr.endswith(' (references/execution.md lists each helper and its options)\n'), r.stderr)
+
     def test_a_3d_validation_error_names_the_shape(self):
         for message, fix in (
                 ('in set_transform3d: Property "transform3d" failed validation: Required value missing at .translateZ',
