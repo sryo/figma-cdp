@@ -31,6 +31,6 @@
     {"files": ["references/api-layout.md"], "tasks": ["layout", "responsive", "app-screens"]},
     {"files": ["references/api-styling.md"], "tasks": ["effects", "variants", "fidelity-edit"]},
     {"files": ["references/api-text.md", "references/copy.md"], "tasks": ["fidelity-edit", "reuse"]},
-    {"files": ["references/prototyping.md", "references/rest-api.md"], "tasks": ["recon"]}
+    {"files": ["references/prototyping.md", "references/motion.md", "references/rest-api.md"], "tasks": ["recon"]}
   ]
 }
