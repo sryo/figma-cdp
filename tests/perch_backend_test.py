@@ -163,6 +163,16 @@ class PerchBackend(Harness):
                 'hint: the walk reached an instance sublayer Figma lists but cannot read'), r.stderr)
             self.assertIn('findAll(n => { try { return <test> } catch (e) { return false } })', r.stderr)
 
+    def test_private_plugin_data_names_the_shared_pair(self):
+        for message in (
+                'in setPluginData: Cannot set private plugin data in a plugin without an ID. Make sure your plugin manifest has a valid "id" field.',
+                'in findAll: "findAll" callback crashed: in getPluginData: Cannot get private plugin data in a plugin without an ID. '
+                'Make sure your plugin manifest has a valid "id" field.'):
+            r = self.run_helper('figma_run.py', '-e', f'throw new Error({json.dumps(message)})')
+            self.assertTrue(r.stderr.splitlines()[-1].startswith(
+                "hint: scripts run in a plugin without a manifest id, so private plugin data is refused: "
+                "node.setSharedPluginData('<ns>', key, value) and node.getSharedPluginData('<ns>', key)"), r.stderr)
+
     def test_a_missing_fx_helper_names_the_nearest_one(self):
         for message, fix in (
                 ('TypeError: __fx.frmae is not a function', '__fx has no frmae; did you mean __fx.frame?'),
