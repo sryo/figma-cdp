@@ -15,6 +15,8 @@
 //   PERCH_STUB_FRONT  the browser new_tab opens in when the call names none (default Google Chrome)
 //   PERCH_STUB_REDIRECT  changes the new tab's URL at load; Safari's original handle then goes stale
 //   PERCH_STUB_LOFT   "down": new_tab {loft} answers no_browser, as perch does with the loft down
+//   PERCH_STUB_STUCK  JSON {tabId: error}: eval_js on that tab fails with the error (a tab Chrome put to
+//                     sleep times out; another perch server's answers tab_held)
 //   PERCH_STUB_NO_FOCUS  no focus grant: new_tab in a Mac browser other than Safari and activate_tab on a
 //                     browser tab answer needs_focus; rooms are exempt
 // eval_js {timeout} is checked and enforced as perch does: 1000 to 300000 ms.
@@ -62,7 +64,10 @@ export async function handleCall(name, args = {}) {
     return text(JSON.stringify({ tabs: rows, total: rows.length }));
   }
   if (name === "eval_js") {
-    if (process.env.PERCH_STUB_ERROR) return fail(process.env.PERCH_STUB_ERROR);
+    // The probe figma_run.py sends before its scripts: PERCH_STUB_ERROR fails scripts on a tab that answers.
+    if (process.env.PERCH_STUB_ERROR && args.script !== "return typeof figma") return fail(process.env.PERCH_STUB_ERROR);
+    const stuck = JSON.parse(process.env.PERCH_STUB_STUCK || "{}")[(args.target || {}).tabId];
+    if (stuck) return fail(stuck);
     if (args.world !== "main" || !args.awaitPromise) return fail("stub: expected world main + awaitPromise");
     const tab = tabs().find((t) => t.tabId === (args.target || {}).tabId);
     if (!tab && process.env.PERCH_STUB_TABS_FILE) return fail(`stale_tab: tab ${args.target.tabId} is gone; re-run list_tabs`);

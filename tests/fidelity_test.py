@@ -171,7 +171,8 @@ class Fidelity(unittest.TestCase):
         self.sock = self.env['FIGMA_PERCH_SOCK']
         self.fidelity(ids['rootId'])
         with open(log) as f:
-            evals = [l for l in f if '"eval_js"' in l]
+            # figma_run.py's tab probe is not a check
+            evals = [l for l in f if '"eval_js"' in l and '"return typeof figma"' not in l]
         self.assertEqual(len(evals), 1)
 
 

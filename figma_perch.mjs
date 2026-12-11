@@ -7,12 +7,16 @@
 //   node figma_perch.mjs serve <socket-path>
 //
 // A request is {op:"eval", file, sources:[<js>...], tab, timeout, stop},
-// {op:"screenshot", file, path:<out.png>, tab} or {op:"page", url, sources, settle,
+// {op:"close", tab} or {op:"screenshot", file, path:<out.png>, tab} or {op:"page", url, sources, settle,
 // timeout, app, loft}; file is a Figma URL, a file key or "". The reply is one JSON object:
 //   {tab:{tabId,url,title,app}, origin, results:[{ok:true,value,href} | {ok:false,error,figma,href}]}
 //   {tab, origin, path}                 (screenshot)
 //   {fatal:"<code>: <message>"}          (no perch, no tab, perch call failed)
 //
+//   own: true      (eval) a browser tab that fails a quick `typeof figma` probe (asleep, or held by another
+//                  perch server) is left alone: the file opens in a new tab on the loft in the same browser,
+//                  the scripts run there once figma exists, and the reply adds {own:true, notes}; the
+//                  caller closes it with {op:"close", tab}
 //   stop: true     (eval) the first script that fails, returns nothing or returns an
 //                  object with an `error` key ends the run (figma_capture.py's failures)
 //   op "page"      opens url in a new background tab (in `app`, else a room that is up, else perch's
@@ -330,6 +334,12 @@ export async function handle(handleCall, req, cache = null) {
   const scripts = Array.isArray(sources) && sources.length && sources.every((s) => typeof s === "string");
   const ok = op === "eval" ? scripts : op === "page" ? scripts && typeof req.url === "string" && req.url
     : op === "screenshot" && typeof path === "string" && path;
+  if (op === "close") {
+    if (typeof pinned !== "string" || !pinned) return { fatal: 'bad_request: {op:"close"} needs the tab' };
+    if (cache) for (const [k, v] of cache) if (v.tabId === pinned) cache.delete(k);
+    // stale_tab: already gone.
+    try { await closeOwn(handleCall, pinned); return { ok: true }; } catch (e) { return /^stale_tab: /.test(e.message) ? { ok: true } : { fatal: e.message }; }
+  }
   if (!ok) return { fatal: 'bad_request: expected {op:"eval", sources:[<js>...]}, {op:"page", url, sources} or {op:"screenshot", path}' };
   if (op === "page") return page(handleCall, req, ms);
   const want = fileKey(file);
@@ -356,6 +366,18 @@ export async function handle(handleCall, req, cache = null) {
     } catch (e) {
       return { fatal: e.message };
     }
+  }
+
+  // A browser tab that doesn't answer a quick probe (asleep, or another perch server's) is left
+  // alone: the scripts run in a tab of this helper's own, on the loft, closed by figma_run.py.
+  let own = false, notes = [];
+  if (req.own === true && !roomOf(tab.tabId)) {
+    try {
+      tab = await answering(handleCall, tab, file, pinned, cache);
+    } catch (e) {
+      return { fatal: e.message };
+    }
+    if (tab.own) { own = true; notes = tab.notes || []; }
   }
 
   const results = [];
@@ -390,7 +412,75 @@ export async function handle(handleCall, req, cache = null) {
     results.push(res);
     if (stop && !(res.ok && res.value != null && !(typeof res.value === "object" && "error" in res.value))) break;
   }
-  return { ...headOf(tab), results };
+  return { ...headOf(tab), results, ...(own ? { own: true, notes } : {}) };
+}
+
+export const PROBE_MS = 5000;
+export const OWN_LOAD_MS = 90000;
+export const OWN_LOFT = "1440x900";
+const PROBE = 'return typeof figma';
+
+async function probe(handleCall, tabId) {
+  const args = { target: { tabId }, world: "main", awaitPromise: true, script: PROBE };
+  if (takesTimeout) args.timeout = PROBE_MS;
+  return (await call(handleCall, "eval_js", args)).text.trim();
+}
+
+// The tab the scripts run in: `tab` when it answers the probe, else a new one on the loft in
+// the same browser (the user's profile and sign-ins, no focus taken), once figma exists there.
+// The user's own tab is only probed: never reloaded, activated or closed.
+async function answering(handleCall, tab, file, pinned, cache) {
+  try {
+    await probe(handleCall, tab.tabId);
+    return tab;
+  } catch (e) {
+    if (tab.cached && /^stale_tab: /.test(e.message)) {
+      cache.delete(tab.key);
+      return answering(handleCall, await resolveTab(handleCall, file, pinned, cache), file, pinned, cache);
+    }
+    // Asleep or another server's; any other error (no_browser, permissions) says what to fix, as is.
+    if (!/^(timeout|tab_held): /.test(e.message)) throw e;
+    const key = fileKey(file) || tab.key;
+    const url = FIGMA_PATH.test(tab.url) ? tab.url : key ? `https://www.figma.com/design/${key}/` : null;
+    if (!url) throw new Error(`${e.message}; tab ${tab.tabId} did not answer, and with no --file there is no file to open in a tab of its own`);
+    const app = tab.app || String(tab.tabId).split(":")[0];
+    return openOwn(handleCall, { url, app, key, why: `${tab.tabId} did not answer (${e.message.split(";")[0]})` }, cache);
+  }
+}
+
+async function openOwn(handleCall, { url, app, key, why }, cache) {
+  let opened;
+  try {
+    opened = JSON.parse((await call(handleCall, "new_tab", { app, url, loft: OWN_LOFT })).text.split("\n")[0]);
+  } catch (e) {
+    throw new Error(`${e.message}; tab ${why}, and a tab of its own could not be opened`);
+  }
+  if (!opened.tabId) throw new Error(`no_tab: tab ${why}; perch opened ${url} in a tab it can't address`);
+  const own = { tabId: opened.tabId, url, title: "", app: opened.app || app, key, own: true,
+    notes: [`tab ${why}; ran in a tab of its own on the loft (${opened.tabId})`, opened.warning, opened.note].filter(Boolean) };
+  const target = { tabId: own.tabId };
+  const deadline = Date.now() + OWN_LOAD_MS;
+  try {
+    try {
+      await call(handleCall, "wait", { target, expression: 'document.readyState === "complete" && location.href !== "about:blank"', timeout: 30000 });
+    } catch (e) { if (/^stale_tab: /.test(e.message)) throw e; }
+    for (;;) {
+      let t = "";
+      try { t = await probe(handleCall, own.tabId); } catch (e) { if (/^stale_tab: /.test(e.message)) throw e; }
+      if (t === "object") break;
+      if (Date.now() >= deadline) throw new Error(`timeout: figma did not load in ${own.tabId} within ${OWN_LOAD_MS / 1000}s`);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  } catch (e) {
+    await closeOwn(handleCall, own.tabId).catch(() => {});
+    throw new Error(`${e.message}; tab ${why}; the tab it opened was closed`);
+  }
+  return own;
+}
+
+async function closeOwn(handleCall, tabId) {
+  const closed = JSON.parse((await call(handleCall, "close_tab", { tabId })).text.split("\n")[0]);
+  if (closed.ok === false) throw new Error(closed.error || "perch refused to close the tab");
 }
 
 function listen(server, sock) {

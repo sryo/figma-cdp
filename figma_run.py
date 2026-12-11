@@ -4,7 +4,7 @@
 Runs scripts in the Figma tab, in the order given, and prints their results. Run
 it from the skill directory; nothing needs copying.
 
-  python3 figma_run.py [--file <figma-url-or-key>] [--timeout <seconds>] [--lib] [--stop] [--image <name>=<path>]... (<js_file> | - | -e '<js>')...
+  python3 figma_run.py [--file <figma-url-or-key>] [--timeout <seconds>] [--lib] [--stop] [--keep-tab] [--image <name>=<path>]... (<js_file> | - | -e '<js>')...
   python3 figma_run.py [--file <figma-url-or-key>] --screenshot <out.png>
   python3 figma_run.py [--file <figma-url-or-key>] --export <nodeId> <out.png|.jpg|.svg> [--width N | --scale S]
   python3 figma_run.py [--file <figma-url-or-key>] --recover <request-id>
@@ -23,7 +23,10 @@ perch: eval_js world:"main" from the perch at PERCH_DIR (default ~/.perch, then
 Tab: --file (default FIGMA_FILE) names the file; needed when several are open. A room's
 tab on the file (perch rooms, `room:<name>:<id>`) wins over a browser's: it runs with the window
 minimized or the screen locked. A room on Figma's sign-in page stops the call (signed_out), never
-falling back to a browser. FIGMA_PERCH_TAB pins a tab. --where prints the tab a call
+falling back to a browser. FIGMA_PERCH_TAB pins a tab. A browser tab that doesn't answer a 5 s
+probe (asleep in the background, or another perch server's) is left alone: the run opens the file
+in a tab of its own on perch's loft in that browser (no focus taken), waits up to 90 s for figma,
+runs there and closes it at exit; --keep-tab leaves it open. --where prints the tab a call
 would use (it runs only a no-op there).
 Await: --timeout <seconds> (or FIGMA_TIMEOUT), 1 to 300, default 100 (under the 120 s a
 Bash tool call gets by default, so a timeout comes back as an error with its request id).
@@ -42,12 +45,12 @@ the extension's, the size --width N pixels or --scale S (default 1); prints the 
 --recover <request-id>: the result of a script that timed out or whose reply was lost, from
 the page's ledger: waits up to --timeout seconds while the script is still running.
 """
-import base64, hashlib, json, os, re, struct, subprocess, sys, time, uuid
+import atexit, base64, hashlib, json, os, re, struct, subprocess, sys, time, uuid
 
 from figma_backend import Dropped, daemon_exchange, daemon_sock, js_int, require_perch, start_daemon, timeout_seconds
 
 PROG = 'figma_run.py'
-USAGE = ("usage: python3 figma_run.py [--file <url-or-key>] [--timeout <seconds>] [--lib] [--stop] [--ns <prefix>] [--image <name>=<path>]... (<js_file> | - | -e '<js>')...\n"
+USAGE = ("usage: python3 figma_run.py [--file <url-or-key>] [--timeout <seconds>] [--lib] [--stop] [--keep-tab] [--ns <prefix>] [--image <name>=<path>]... (<js_file> | - | -e '<js>')...\n"
          "       python3 figma_run.py [--file <url-or-key>] --screenshot <out.png>\n"
          "       python3 figma_run.py [--file <url-or-key>] --export <nodeId> <out.png|.jpg|.svg> [--width N | --scale S]\n"
          "       python3 figma_run.py [--file <url-or-key>] --recover <request-id>\n"
@@ -65,18 +68,34 @@ def compact(v):
         return r[:-2] + r[-1] if len(r) > 3 and r[-4] == 'e' and r[-2] == '0' else r
     return json.dumps(v, ensure_ascii=False)
 
+# The tab this run opened for itself when the chosen one didn't answer: later requests go there,
+# and it is closed at exit unless --keep-tab.
+OWN_TAB = [None]
+
+def close_own_tab():
+    if OWN_TAB[0] and not opts.get('--keep-tab'):
+        tab, OWN_TAB[0] = OWN_TAB[0], None
+        try:
+            out = perch({'op': 'close', 'sources': [], 'tab': tab})
+        except SystemExit as e:
+            out = {'fatal': str(e)}
+        finally:
+            OWN_TAB[0] = None
+        if out.get('fatal'):
+            print(f'note: the tab this run opened ({tab}) may still be open: {out["fatal"]}', file=sys.stderr)
+
 def perch(req, timeout=100.0, rids=()):
     """Ask figma_perch.mjs (next to this script, symlinks followed) through its daemon, else run it once; its JSON reply.
     rids are the request ids of req's sources, so a timeout can say how to recover its script."""
     helper = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'figma_perch.mjs')
     if not os.path.exists(helper):
         sys.exit(f'figma_perch.mjs not found next to {os.path.realpath(__file__)}')
-    req = {**req, 'timeout': round(timeout * 1000), 'tab': os.environ.get('FIGMA_PERCH_TAB', '')}
+    req = {**req, 'timeout': round(timeout * 1000), 'tab': req.get('tab') or OWN_TAB[0] or os.environ.get('FIGMA_PERCH_TAB', '')}
     out = None
     sock = None if os.environ.get('FIGMA_PERCH_DAEMON') == '0' else daemon_sock(helper)
     if sock:
         # perch's own cap per script: the await, plus reading a long result back.
-        wait = (timeout + 70) * len(req.get('sources') or [None]) + 30
+        wait = (timeout + 70) * len(req.get('sources') or [None]) + 30 + (100 if req.get('own') else 0)
         try:
             out = daemon_exchange(sock, req, wait)
             if out is None and start_daemon(sock, helper):
@@ -100,6 +119,10 @@ def perch(req, timeout=100.0, rids=()):
             out = json.loads(r.stdout, parse_int=js_int)
         except ValueError:
             sys.exit(f'perch: no reply from figma_perch.mjs (exit {r.returncode}): {(r.stdout + r.stderr).strip()[:400]}')
+    if out.get('own') and not OWN_TAB[0]:
+        OWN_TAB[0] = out['tab']['tabId']
+        for note in out.get('notes') or []:
+            print(f'note: {note}', file=sys.stderr)
     if out.get('fatal'):
         ran = len(out.get('results') or [])
         if ran < len(rids) and rids[ran]:
@@ -482,7 +505,8 @@ def load(scripts):
 
 
 opts, specs = parse_args(sys.argv[1:], ('--file', '--timeout', '--screenshot', '--ns', '--recover', '--export', '--width', '--scale'),
-                         ('--lib', '--where', '--stop'), ('--image',))
+                         ('--lib', '--where', '--stop', '--keep-tab'), ('--image',))
+atexit.register(close_own_tab)
 shot, rec, exp = opts['--screenshot'], opts['--recover'], opts['--export']
 require_perch()
 if opts['--image'] and (shot or rec or exp or opts['--where']):
@@ -520,7 +544,7 @@ def run(sources, rids, stop=False):
     for i in range(0, len(images), IMAGE_BATCH):
         lead = images[i:i + IMAGE_BATCH]
         last = i + IMAGE_BATCH >= len(images)
-        out = perch({'op': 'eval', 'file': opts['--file'] or '', 'sources': lead + sources if last else lead, 'stop': stop and last},
+        out = perch({'op': 'eval', 'file': opts['--file'] or '', 'sources': lead + sources if last else lead, 'stop': stop and last, 'own': not rec},
                     timeout=timeout_seconds(opts['--timeout']), rids=[None] * len(lead) + rids)
         sent, out['results'] = out['results'][:len(lead)], out['results'][len(lead):]
         bad = next((r['error'] for r in sent if not r['ok']), None) or (len(sent) < len(lead) and out.get('fatal'))
@@ -530,7 +554,7 @@ def run(sources, rids, stop=False):
             if out.get('fatal') and not out['results']:
                 sys.exit(f"perch: {out['fatal']}")
             return out
-    return perch({'op': 'eval', 'file': opts['--file'] or '', 'sources': sources, 'stop': stop},
+    return perch({'op': 'eval', 'file': opts['--file'] or '', 'sources': sources, 'stop': stop, 'own': not rec},
                  timeout=timeout_seconds(opts['--timeout']), rids=rids)
 
 def until_finished(ask, running):

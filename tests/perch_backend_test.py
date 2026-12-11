@@ -79,18 +79,20 @@ class Harness(unittest.TestCase):
              'FIGMA_SCREEN_LOCKED': '0'}
         for k in ('FIGMA_FILE', 'FIGMA_CDP_PORT', 'FIGMA_PERCH_TAB', 'PERCH_STUB_TABS', 'PERCH_STUB_FIGMA', 'PERCH_STUB_ERROR',
                   'PERCH_STUB_TABS_FILE', 'PERCH_STUB_DELAY', 'FIGMA_PERCH_IDLE', 'FIGMA_TIMEOUT',
-                  'PERCH_STUB_OLD', 'PERCH_STUB_FRONT', 'PERCH_STUB_REDIRECT', 'PERCH_STUB_LOFT', 'FIGMA_CAPTURE_APP'):
+                  'PERCH_STUB_OLD', 'PERCH_STUB_FRONT', 'PERCH_STUB_REDIRECT', 'PERCH_STUB_LOFT', 'FIGMA_CAPTURE_APP', 'PERCH_STUB_STUCK'):
             e.pop(k, None)
         e.update(env)
         return e
 
-    def calls(self, name=None):
+    def calls(self, name=None, probes=False):
+        """The stub's calls, without figma_run.py's `typeof figma` probe unless probes."""
         try:
             with open(self.log) as f:
                 rows = [json.loads(line) for line in f]
         except OSError:
             return []
-        return [r for r in rows if name is None or r['name'] == name]
+        return [r for r in rows if (name is None or r['name'] == name)
+                and (probes or r['args'].get('script') != 'return typeof figma')]
 
 
 
@@ -535,6 +537,56 @@ class PerchBackend(Harness):
             r = self.run_helper('figma_run.py', '--file', 'BBB222', *many, '-e', '1', PERCH_STUB_TABS=json.dumps(tabs))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(self.calls('eval_js')[-1]['args']['target'], {'tabId': 'room:main:R1'}, many)
+
+    CANARY = [{'app': 'Google Chrome Canary', 'tabId': 'canary:7', 'url': 'https://www.figma.com/design/AAA111/One?node-id=0-1', 'title': 'One – Figma'}]
+
+    def test_a_tab_that_does_not_answer_is_left_for_one_of_its_own(self):
+        """A background tab Chrome put to sleep: the run opens the file on the loft in that browser and closes it after."""
+        stuck = json.dumps({'canary:7': 'timeout: eval_js (world main) timed out after 5000ms'})
+        for many in ([], ['-e', '2']):
+            stop_daemon(self.sock)
+            open(self.log, 'w').close()
+            r = self.run_helper('figma_run.py', '--file', 'AAA111', '-e', 'figma.root.children.length', *many,
+                                PERCH_STUB_TABS=json.dumps(self.CANARY), PERCH_STUB_STUCK=stuck)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn('2', r.stdout)
+            self.assertIn('canary:7 did not answer (timeout', r.stderr)
+            new = self.calls('new_tab')
+            self.assertEqual([c['args'] for c in new], [{'app': 'Google Chrome Canary', 'url': self.CANARY[0]['url'], 'loft': '1440x900'}])
+            own = 'canary:101'
+            touched = {c['args'].get('target', {}).get('tabId') or c['args'].get('tabId') for c in self.calls(probes=True) if c['name'] not in ('list_tabs', 'new_tab')}
+            self.assertEqual(touched - {own}, {'canary:7'})
+            on_user_tab = [c for c in self.calls(probes=True) if c['args'].get('target', {}).get('tabId') == 'canary:7']
+            self.assertEqual([(c['name'], c['args']['script']) for c in on_user_tab], [('eval_js', 'return typeof figma')], 'only probed')
+            self.assertEqual(self.calls('eval_js', probes=True)[0]['args']['timeout'], 5000)
+            self.assertFalse(any(c['name'] in ('activate_tab', 'navigate') for c in self.calls(probes=True)))
+            self.assertEqual(self.calls('close_tab')[-1]['args'], {'tabId': own}, many)
+
+    def test_a_tab_another_perch_server_holds_falls_back_too(self):
+        held = json.dumps({'chrome:9': 'tab_held: tab chrome:9 is held by another agent'})
+        r = self.run_helper('figma_run.py', '--file', 'AAA111', '-e', '1', FIGMA_PERCH_TAB='chrome:9', PERCH_STUB_STUCK=held)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls('new_tab')[0]['args'], {'app': 'chrome', 'url': 'https://www.figma.com/design/AAA111/', 'loft': '1440x900'})
+        self.assertEqual(self.calls('close_tab')[0]['args'], {'tabId': 'chrome:101'})
+
+    def test_keep_tab_leaves_the_own_tab_open_and_later_requests_reuse_it(self):
+        stuck = json.dumps({'canary:7': 'timeout: eval_js (world main) timed out after 5000ms'})
+        r = self.run_helper('figma_run.py', '--file', 'AAA111', '--keep-tab', '-e', '1',
+                            PERCH_STUB_TABS=json.dumps(self.CANARY), PERCH_STUB_STUCK=stuck, PERCH_STUB_FIGMA='full')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(len(self.calls('new_tab')), 1)
+        self.assertEqual(self.calls('close_tab'), [])
+
+    def test_a_tab_that_answers_is_used_as_before(self):
+        r = self.run_helper('figma_run.py', '--file', 'AAA111', '-e', '1', PERCH_STUB_TABS=json.dumps(self.CANARY))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls('new_tab'), [])
+        self.assertEqual({c['args']['target']['tabId'] for c in self.calls('eval_js', probes=True)}, {'canary:7'})
+
+    def test_where_never_opens_a_tab(self):
+        stuck = json.dumps({'canary:7': 'timeout: eval_js (world main) timed out after 5000ms'})
+        self.run_helper('figma_run.py', '--file', 'AAA111', '--where', PERCH_STUB_TABS=json.dumps(self.CANARY), PERCH_STUB_STUCK=stuck)
+        self.assertEqual(self.calls('new_tab'), [])
 
     def test_a_signed_out_room_stops_the_run(self):
         """No fallback to the browser tab: the room is where an unattended run expects to be."""
