@@ -8,7 +8,7 @@
 //
 // A request is {op:"eval", file, sources:[<js>...], tab, timeout, stop},
 // {op:"screenshot", file, path:<out.png>, tab} or {op:"page", url, sources, settle,
-// timeout, app, show, loft}; file is a Figma URL, a file key or "". The reply is one JSON object:
+// timeout, app, loft}; file is a Figma URL, a file key or "". The reply is one JSON object:
 //   {tab:{tabId,url,title,app}, origin, results:[{ok:true,value,href} | {ok:false,error,figma,href}]}
 //   {tab, origin, path}                 (screenshot)
 //   {fatal:"<code>: <message>"}          (no perch, no tab, perch call failed)
@@ -20,12 +20,8 @@
 //                  `settle` ms more, runs each source there, closes the tab. Each source
 //                  is one expression (awaited); it runs inline, not through eval, so a
 //                  page whose CSP bans eval still runs it. `app` names the browser (else
-//                  perch's frontmost one); the reply adds {app, warnings}. Arc runs page JS
-//                  only in the tab its window shows, so an Arc tab is refused unless
-//                  `show` (activate_tab, which takes focus under the user's perch focus grant,
-//                  else warns needs_focus); other browsers never need it,
-//                  and `show` is ignored there. Both come from the request, never this
-//                  process's environment: a daemon outlives the call that started it.
+//                  perch's frontmost one); the reply adds {app, warnings}. `app` comes from the
+//                  request, never this process's environment: a daemon outlives the call that started it.
 //
 // serve keeps perch loaded (its osascript daemons warm, the file's tab
 // remembered) and answers the same requests over a unix socket, so a call costs
@@ -246,9 +242,8 @@ function roomNames() {
   } catch { return []; }
 }
 
-// The page op: a tab of its own, shown only when Arc needs it and the caller asked, closed whatever the scripts do.
-const ARC = /^arc$/i;
-async function page(handleCall, { url, sources: srcs, settle, app, show, loft, fallback }, ms) {
+// The page op: a tab of its own, closed whatever the scripts do.
+async function page(handleCall, { url, sources: srcs, settle, app, loft, fallback }, ms) {
   let tabId, opened;
   const warnings = [];
   loft = loft === true || (typeof loft === "string" && loft) ? loft : false;
@@ -291,19 +286,6 @@ async function page(handleCall, { url, sources: srcs, settle, app, show, loft, f
     return { warnings, fatal: e.message };
   }
   const where = opened.app || app || "the browser";
-  if (tabId && ARC.test(where) && !show) {
-    try { await call(handleCall, "close_tab", { tabId }); } catch {}
-    return { app: where, warnings, fatal: "tab_not_visible: the page tab opened in Arc, which runs page JS only in the tab its window shows; "
-      + "name a Chrome-family browser or Safari (--app or FIGMA_CAPTURE_APP), which run it in the background, or pass --show (takes focus)" };
-  }
-  if (tabId && show) {
-    if (!ARC.test(where)) warnings.push(`show ignored: ${where} runs page JS in a background tab`);
-    else {
-      // perch takes focus only under the user's grant; without one, say why Arc stayed behind.
-      try { await call(handleCall, "activate_tab", { target: { tabId } }); warnings.push("show: brought Arc to the front"); }
-      catch (e) { warnings.push(`show: ${e.message}`); }
-    }
-  }
   if (!tabId) return { app: where, warnings, fatal: `no_tab: perch opened ${url} in ${where}, in a tab it can't address; retry, or use another browser` };
   // As in handle(): a room's background tab gets no animation frames, and showing it there takes no Mac focus.
   if (roomOf(tabId)) {

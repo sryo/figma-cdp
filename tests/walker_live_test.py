@@ -3,7 +3,7 @@
 createNodeFromSvg (tests/probes/svg_paint.js says what it reads) paints it as the page does.
 Needs a browser perch can open a background tab in; nothing touches Figma.
 
-  FIGMA_LIVE=1 [FIGMA_CAPTURE_APP="Google Chrome"] python3 tests/walker_live_test.py   # Arc runs page JS only in a shown tab
+  FIGMA_LIVE=1 [FIGMA_CAPTURE_APP="Google Chrome"] python3 tests/walker_live_test.py
 """
 import json, os, re, subprocess, sys, unittest
 import xml.etree.ElementTree as ET

@@ -155,7 +155,7 @@ def walk(a):
     if os.environ.get('FIGMA_CAPTURE_PREP'):
         srcs = [open(os.environ['FIGMA_CAPTURE_PREP']).read(), walker]
     req = {'op': 'page', 'url': a.url, 'sources': srcs, 'settle': settle,
-           'timeout': round(timeout * 1000), 'show': a.show}
+           'timeout': round(timeout * 1000)}
     if isinstance(a.loft, str):
         req['loft'] = a.loft
     elif loft:
@@ -409,8 +409,6 @@ def main():
                    help='light (default) applies the page\'s light color-scheme rules whatever the browser\'s setting; page leaves them')
     w.add_argument('--no-scroll', action='store_true',
                    help='walk without first scrolling through the page (scrolling loads lazy and scroll-revealed content)')
-    w.add_argument('--show', action='store_true',
-                   help='Arc only: show the page tab, taking focus; other browsers run it in the background')
     i = sub.add_parser('import', help='replay a spec into the Figma tab')
     i.add_argument('spec')
     i.add_argument('--components', metavar='JSON_OR_PATH', help='{category: componentId} map')

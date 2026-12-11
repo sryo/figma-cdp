@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/sryo/figma-cdp/main/install.sh | ba
 
 One copy serves Codex, GitHub Copilot and Claude Code. Restart your agent if it doesn't pick up the skill.
 
-You need a Mac with [perch](https://github.com/sryo/perch) and a Figma file open in Chrome, Arc or Safari, or in a perch room.
+You need a Mac with [perch](https://github.com/sryo/perch) and a Figma file open in Chrome or Safari, or in a perch room.
 
 Optional: for image rendering or comments, give your agent a [Figma personal access token](https://www.figma.com/developers/api#access-tokens).
 

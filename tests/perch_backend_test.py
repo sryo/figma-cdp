@@ -79,7 +79,7 @@ class Harness(unittest.TestCase):
              'FIGMA_SCREEN_LOCKED': '0'}
         for k in ('FIGMA_FILE', 'FIGMA_CDP_PORT', 'FIGMA_PERCH_TAB', 'PERCH_STUB_TABS', 'PERCH_STUB_FIGMA', 'PERCH_STUB_ERROR',
                   'PERCH_STUB_TABS_FILE', 'PERCH_STUB_DELAY', 'FIGMA_PERCH_IDLE', 'FIGMA_TIMEOUT',
-                  'PERCH_STUB_OLD', 'PERCH_STUB_FRONT', 'PERCH_STUB_REDIRECT', 'PERCH_STUB_LOFT', 'FIGMA_CAPTURE_APP', 'FIGMA_CAPTURE_SHOW'):
+                  'PERCH_STUB_OLD', 'PERCH_STUB_FRONT', 'PERCH_STUB_REDIRECT', 'PERCH_STUB_LOFT', 'FIGMA_CAPTURE_APP'):
             e.pop(k, None)
         e.update(env)
         return e
@@ -1496,43 +1496,6 @@ class CapturePerch(Harness):
         self.assertNotEqual(closes[0], user['tabId'])
         self.assertTrue(closes[0].startswith('safari:'), closes)
         self.assertIn('close it manually', r.stderr)
-
-    def test_walk_ignores_a_show_env_var(self):
-        # Showing is a per-call flag: an env var would stay on in a daemon started with it.
-        _, _, r = self.walk('page', '0', FIGMA_CAPTURE_SHOW='1')
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.calls('activate_tab'), [])
-
-    def test_walk_show_is_ignored_outside_arc(self):
-        _, _, r = self.walk('page', '0', '--show')
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.calls('activate_tab'), [])
-        self.assertIn('show ignored: Google Chrome runs page JS in a background tab', r.stderr)
-
-    def test_walk_refuses_a_background_arc_tab_and_names_the_way_out(self):
-        _, out, r = self.walk('page', '0', '--app', 'Arc')
-        self.assertEqual(r.returncode, 1)
-        self.assertIn('in Arc: tab_not_visible: the page tab opened in Arc', r.stderr)
-        self.assertIn('--app', r.stderr)
-        self.assertEqual((self.calls('eval_js'), self.calls('activate_tab')), ([], []))
-        self.assertEqual(len(self.calls('close_tab')), 1)
-        self.assertFalse(os.path.exists(out))
-
-    def test_walk_show_in_arc_activates_the_tab_once(self):
-        _, _, r = self.walk('page', '0', '--show', '--app', 'Arc')
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(len(self.calls('activate_tab')), 1)
-        self.assertIn('show: brought Arc to the front', r.stderr)
-
-    def test_walk_show_in_arc_without_a_focus_grant_says_why(self):
-        """perch 955a79b: opening the Arc tab already needs the grant, so the walk stops before --show."""
-        _, _, r = self.walk('page', '0', '--show', '--app', 'Arc', PERCH_STUB_NO_FOCUS='1')
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn('needs_focus', r.stderr)
-        self.assertIn('--app Safari', r.stderr)
-        self.assertNotIn('perch focus', r.stderr)
-        self.assertNotIn('show: brought Arc to the front', r.stderr)
-        self.assertEqual(self.calls('activate_tab'), [])
 
     ROOM = [{'app': 'room:main', 'tabId': 'room:main:R1', 'url': 'about:blank', 'title': ''}]
 

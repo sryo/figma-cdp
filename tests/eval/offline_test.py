@@ -709,11 +709,11 @@ class Stream(unittest.TestCase):
 
     def test_two_tabs_on_the_file_need_an_explicit_tab(self):
         """Setup and the session could each land on a different tab, one of them out of date."""
-        two = [{'tabId': 'arc:1'}, {'tabId': 'canary:2'}]
+        two = [{'tabId': 'chrome:1'}, {'tabId': 'canary:2'}]
         self.assertIn('--tab', plan.tab_problem(two, None))
-        self.assertIsNone(plan.tab_problem(two, 'arc:1'))
-        self.assertIn('not open', plan.tab_problem(two, 'arc:9'))
-        self.assertIsNone(plan.tab_problem([{'tabId': 'arc:1'}], None))
+        self.assertIsNone(plan.tab_problem(two, 'chrome:1'))
+        self.assertIn('not open', plan.tab_problem(two, 'chrome:9'))
+        self.assertIsNone(plan.tab_problem([{'tabId': 'chrome:1'}], None))
         self.assertIn('no tab', plan.tab_problem([], None))
 
     def test_a_lone_room_tab_on_the_file_is_the_default(self):

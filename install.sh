@@ -80,7 +80,7 @@ EOF
 fi
 cat <<'EOF'
 
-Open a Figma file in Chrome, Arc or Safari (or a perch room) and ask your agent to build in it.
+Open a Figma file in Chrome or Safari (or a perch room) and ask your agent to build in it.
 Optional: for image rendering or comments, give your agent a Figma personal access token
 (https://www.figma.com/developers/api#access-tokens).
 EOF
