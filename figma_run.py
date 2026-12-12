@@ -25,7 +25,7 @@ tab on the file (perch rooms, `room:<name>:<id>`) wins over a browser's: it runs
 minimized or the screen locked. A room on Figma's sign-in page stops the call (signed_out), never
 falling back to a browser. FIGMA_PERCH_TAB pins a tab. A browser tab that doesn't answer a 5 s
 probe (asleep in the background, or another perch server's) is left alone: the run opens the file
-in a tab of its own on perch's loft in that browser (no focus taken), waits up to 90 s for figma,
+in a tab of its own on perch's loft in that browser (creation can briefly raise it), waits up to 90 s for figma,
 runs there and closes it at exit; --keep-tab leaves it open. --where prints the tab a call
 would use (it runs only a no-op there).
 Await: --timeout <seconds> (or FIGMA_TIMEOUT), 1 to 300, default 100 (under the 120 s a

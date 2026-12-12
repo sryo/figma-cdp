@@ -251,7 +251,6 @@ async function page(handleCall, { url, sources: srcs, settle, app, loft, fallbac
   let tabId, opened;
   const warnings = [];
   loft = loft === true || (typeof loft === "string" && loft) ? loft : false;
-  if (loft) app = null;
   const roomUp = async () => {
     try { return (JSON.parse((await call(handleCall, "list_tabs", { app: "room", limit: 1 })).text).tabs || [])[0]?.app || null; } catch { return null; }
   };
@@ -266,11 +265,11 @@ async function page(handleCall, { url, sources: srcs, settle, app, loft, fallbac
     }
   }
   try {
-    // perch opens a loft tab in a window of its own on the loft, taking no focus; a loft that is down is perch's error, as is.
+    // perch opens a loft tab in a window of its own on the loft; a loft that is down is perch's error, as is.
     let reply;
-    try { reply = await call(handleCall, "new_tab", loft ? { url, loft } : { url, app }); }
+    try { reply = await call(handleCall, "new_tab", loft ? { url, loft, app } : { url, app }); }
     catch (e) {
-      if (!loft || fallback !== "room") throw e;
+      if (!loft || app || fallback !== "room" || !/^no_browser: /.test(e.message)) throw e;
       // The default place couldn't be made: a room that is up carries the walk, never the user's window.
       app = await roomUp();
       if (!app) throw new Error(`${e.message}; or bring up a room (${upHint}), or name a browser with --app (or FIGMA_CAPTURE_APP); nothing was opened`);
@@ -427,7 +426,7 @@ async function probe(handleCall, tabId) {
 }
 
 // The tab the scripts run in: `tab` when it answers the probe, else a new one on the loft in
-// the same browser (the user's profile and sign-ins, no focus taken), once figma exists there.
+// the same browser (the user's profile and sign-ins), once figma exists there.
 // The user's own tab is only probed: never reloaded, activated or closed.
 async function answering(handleCall, tab, file, pinned, cache) {
   try {

@@ -1615,6 +1615,25 @@ class CapturePerch(Harness):
             self.assertEqual((self.calls('new_tab'), self.calls('eval_js')), ([], []))
             self.assertFalse(os.path.exists(out))
 
+    def test_walk_keeps_explicit_browser_on_loft(self):
+        url, _, r = self.walk('page', '0', '--app', 'Google Chrome Canary', '--loft', '1440x900')
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls('new_tab')[0]['args'], {'url': url, 'app': 'Google Chrome Canary', 'loft': '1440x900'})
+
+    def test_walk_never_reopens_after_ambiguous_timeout(self):
+        _, _, r = self.walk('page', '0', PERCH_STUB_LOFT='timeout', PERCH_STUB_TABS=json.dumps(self.ROOM))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('timeout:', r.stderr)
+        self.assertEqual(len(self.calls('new_tab')), 1)
+
+    def test_walk_keeps_localhost_out_of_rooms(self):
+        for locked in ('0', '1'):
+            self.again()
+            r = self.capture('walk', 'http://localhost:3000/', '0', FIGMA_SCREEN_LOCKED=locked,
+                             PERCH_STUB_LOFT='down', PERCH_STUB_TABS=json.dumps(self.ROOM))
+            self.assertNotEqual(r.returncode, 0)
+            self.assertFalse(any(c['args'].get('app') == 'room:main' for c in self.calls('new_tab')))
+
     def test_walk_falls_back_to_a_room_when_the_loft_cant_be_made(self):
         url, out, r = self.walk('page', '0', PERCH_STUB_LOFT='down', PERCH_STUB_TABS=json.dumps(self.ROOM))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -1640,7 +1659,7 @@ class CapturePerch(Harness):
         self.assertIn('the Mac is locked', doc)
 
     def test_walk_on_the_loft_opens_its_tab_there(self):
-        """The loft is a screen the user never sees: its window paints, takes no focus, and its tab is no room's."""
+        """The loft is a screen the user never sees: its window paints and its tab is no room's."""
         room = [{'app': 'room:main', 'tabId': 'room:main:R1', 'url': 'about:blank', 'title': ''}]
         for args, env in ((('--loft',), {}), ((), {'FIGMA_CAPTURE_APP': 'loft'}),
                           (('--loft',), {'FIGMA_CAPTURE_APP': 'Safari', 'PERCH_STUB_TABS': json.dumps(room)})):
@@ -1649,17 +1668,21 @@ class CapturePerch(Harness):
             url, _, r = self.walk('page', '0', *args, PERCH_STUB_NO_FOCUS='1', **env)
             self.assertEqual(r.returncode, 0, (args, env, r.stderr))
             self.assertEqual([c['name'] for c in self.calls()], ['new_tab', 'wait', 'eval_js', 'close_tab'], (args, env))
-            self.assertEqual(self.calls('new_tab')[0]['args'], {'url': url, 'loft': True}, (args, env))
+            expected = {'url': url, 'loft': True}
+            if env.get('FIGMA_CAPTURE_APP') == 'Safari':
+                expected['app'] = 'Safari'
+            self.assertEqual(self.calls('new_tab')[0]['args'], expected, (args, env))
             hint = re.search(r'"hint": "([^"]+)"', self.calls('eval_js')[0]['args']['script']).group(1)
             self.assertEqual(hint, "the loft's window decides this")
 
-    def test_walk_passes_perchs_note_through_when_the_loft_window_opened_elsewhere(self):
-        """Without the focus grant perch opens a loft window in another browser and says so in a note."""
+    def test_walk_reports_temporary_focus_without_switching_browsers(self):
+        """Perch keeps the browser and reports temporary focus."""
         for args in ((), ('--loft',), ('--loft', '1440x900')):
             self.again()
             _, _, r = self.walk('page', '0', *args, PERCH_STUB_NO_FOCUS='1')
             self.assertEqual(r.returncode, 0, (args, r.stderr))
-            self.assertIn('figma_capture.py: opened in Safari: Google Chrome would have come to the front', r.stderr, args)
+            self.assertIn('perch gave the front back', r.stderr, args)
+            self.assertTrue(self.calls('eval_js')[0]['args']['target']['tabId'].startswith('chrome:'))
             self.assertNotIn('app', self.calls('new_tab')[0]['args'], 'figma-cdp names no browser for the loft')
         self.again()
         _, _, r = self.walk('page', '0')

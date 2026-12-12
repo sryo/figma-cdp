@@ -145,6 +145,9 @@ def walk(a):
     default = not a.loft and not a.app
     locked = default and screen_locked()
     loft = a.loft or (a.app or '').lower() == 'loft' or (default and not locked)
+    local = default and (a.url.lower().startswith('file:') or LOCAL_HOST.match(urllib.parse.urlsplit(a.url).hostname or ''))
+    if locked and local:
+        sys.exit("figma_capture.py: the Mac is locked and a room cannot use this local URL; unlock or choose --loft")
     hint = window_hint(a.url, loft)
     cfg = {'width': a.width, 'height': WALK_HEIGHT, 'scheme': a.scheme, 'scroll': not a.no_scroll, 'hint': hint}
     # One eval: the prep readies the page (a frame at the width, light mode, scrolled through),
@@ -160,9 +163,9 @@ def walk(a):
         req['loft'] = a.loft
     elif loft:
         req['loft'] = f'{a.width}x{WALK_HEIGHT}' if default and a.width else True
-        if default:
+        if default and not local:
             req['fallback'] = 'room'
-    elif a.app:
+    if a.app and a.app.lower() != 'loft':
         req['app'] = a.app
     out = perch_call(req, wait=settle / 1000 + timeout + 130)
     for w in out.get('warnings') or []:
@@ -455,7 +458,7 @@ def main_parser():
     w.add_argument('--app', default=os.environ.get('FIGMA_CAPTURE_APP'),
                    help='browser to open the page tab in (default FIGMA_CAPTURE_APP, else a loft of --width x900, or a room that is up when the Mac is locked); loft is --loft')
     w.add_argument('--loft', nargs='?', const=True, default=False, metavar='ID',
-                   help='open the page tab on the loft, a hidden screen whose window paints and takes no focus (loft up first); '
+                   help='open the page tab on the loft, a hidden screen in the chosen browser (creation may briefly take focus); '
                         'with WxH, on a loft that size perch makes and removes; with an ID, on that loft')
     w.add_argument('--width', type=int, default=1440, metavar='PX',
                    help='lay the page out this wide (default 1440): a window of another width loads it in a frame that wide; 0 keeps the window\'s')
