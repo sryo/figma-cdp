@@ -26,7 +26,7 @@ You point your agent at your app's code, some HTML or a description, and it buil
 | 4 | offline suites and lessons replay pass | `tests/cases/case.py offline` | `python3 tests/cases/case.py offline` |
 | 5 | `wall_s` | `tests/eval/gate.py`: `<task>.wall_s` | costly: `out=$(mktemp -d)/results.json && python3 tests/eval/run.py --file "${EVAL_FILE:?set EVAL_FILE to the scratch Figma file}" --tasks "${EVAL_TASKS:?set EVAL_TASKS to the tasks plan.py scopes}" --reps "${EVAL_REPS:-2}" --out "$out" >&2 && python3 tests/eval/gate.py --fium "$out" > "$out.fium.json" && echo "$out.fium.json"` |
 
-Caps: `all=ask quality=hard time=ask+10%`
+Caps: `all=ask quality=hard time=ask+10% loc=ask+10% bytes=ask+10%`
 
 ## Non-goals
 - Live UI overlays in Figma, design event streams, and REST writes other than comments (AGENTS.md, Ceiling).
