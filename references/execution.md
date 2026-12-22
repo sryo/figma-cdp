@@ -59,7 +59,7 @@ When NOT to batch: when step N needs to read the result of step N-1 before decid
 | `__fx.react(ref, [{on, do}], {append})` | sets reactions: `on` `'click'`\|`'hover'`\|`'press'`\|`{key: 27}`\|`{after: ms}`; `do` `'back'`\|`'close'`\|`{to, nav: 'navigate'\|'overlay'\|'swap'\|'change'\|'scroll', anim: 'smart'\|'dissolve'\|'instant'\|'push-left', ms}`. Replaces the list; `append` replaces only the triggers named: `references/prototyping.md` |
 | `__fx.overlayFrame({base, name, items, scrim, page})` | an overlay that opens in place: base-sized, see-through, `items` (`{node, x, y}`) at their place over a Scrim that closes, Esc closes |
 | `__fx.flow(page, frame, name)` | a named flow starting point on the page, one per frame and name |
-| `__fx.audit(rootId, {limit})` | structural problems under a node or page: `{counts, shares, ids, text}` (up to 5 ids each); `text` is empty when clean |
+| `__fx.audit(rootId, {limit})` | structural problems under a node or page, and in the components the helpers made that it uses: `{counts, shares, ids, text}` (up to 5 ids each); `text` is empty when clean |
 
 `frame` and `text` take `fill` / `stroke` / `color` the way `bindFill` does, so a source hex lands bound when the file has a matching token.
 

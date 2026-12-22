@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 22;
+  var V = 23;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -54,6 +54,8 @@
     });
     return out;
   }
+  // The components the helpers made in this tab, which audit checks along with the screens using them.
+  function made(c) { var st = state(); (st.fxMade = st.fxMade || []).push(c.id); return c; }
   function state() { window.__batchState = window.__batchState || {}; return window.__batchState; }
 
   // ---- options
@@ -135,6 +137,7 @@
   }
   function propName(k) { var i = k.lastIndexOf('#'); return i > 0 ? k.slice(0, i) : k; }
   // " Size=sm|md; State=a|b props: Label:TEXT, Icon:INSTANCE_SWAP"
+  function dims(n) { return Math.round(n.width) + 'x' + Math.round(n.height); }
   function describe(owner) {
     var d = defs(owner), axes = [], props = [];
     Object.keys(d).forEach(function (k) {
@@ -508,7 +511,7 @@
       .filter(function (n) { return !n.remote && !isVariant(n); });
     ['COMPONENT_SET', 'COMPONENT'].forEach(function (t) {
       comps.forEach(function (n) {
-        if (n.type === t) lines.push((t === 'COMPONENT_SET' ? 'SET ' : 'COMP ') + n.name + ' [' + n.id + ']' + describe(n));
+        if (n.type === t) lines.push((t === 'COMPONENT_SET' ? 'SET ' : 'COMP ') + n.name + ' [' + n.id + ']' + describe(n) + ' ' + dims(n.children && t === 'COMPONENT_SET' ? n.children[0] || n : n));
       });
     });
     var insts = figma.root.findAllWithCriteria({ types: ['INSTANCE'] }), lib = {}, order = [], scanned = 0;
@@ -641,7 +644,7 @@
     var auto = o.dir && AXIS[o.dir] !== 'NONE';
     sizingMode(o.w); sizingMode(o.h);
     var parent = await parentOf(o);
-    var f = o.component ? figma.createComponent() : figma.createFrame();
+    var f = o.component ? made(figma.createComponent()) : figma.createFrame();
     if (o.name) f.name = o.name;
     if (parent) parent.appendChild(f);
     f.fills = [];
@@ -694,7 +697,7 @@
     if (kids.length > 1 && kids.every(function (k) { return paint(k) === paint(kids[0]); })) figma.flatten(kids, f);
     var w = f.width, h = f.height;
     var at = f.children.map(function (k) { return [k.x, k.y]; });
-    if (o.component) f = figma.createComponentFromNode(f);
+    if (o.component) f = made(figma.createComponentFromNode(f));
     f.name = o.name || 'Icon';
     if (parent) parent.appendChild(f);
     f.fills = [];
@@ -1084,7 +1087,7 @@
     clippedContent: "its content runs past its clipped edge: resize() sets an auto-layout frame's sizing to FIXED, so set layoutSizingHorizontal/Vertical = 'HUG' after resize (gotchas #12)",
   };
 
-  // Structural problems under rootId (default: the current page): counts (all best at 0) plus up to
+  // Structural problems under rootId (default: the current page) and in the helper-made components it uses: counts (all best at 0) plus up to
   // o.limit ids each, and shares (higher is better) kept apart so callers can require every count at 0.
   // text is what to fix, one line per nonzero count with its ids, and empty when there's nothing.
   async function audit(rootId, o) {
@@ -1092,11 +1095,22 @@
     var lim = o.limit || 5;
     var root = rootId ? await node(rootId) : figma.currentPage;
     var unreadable = [];
-    var nodes = (root.type === 'PAGE' ? [] : [root]).concat(root.findAll ? root.findAll() : []).filter(function (n) {
-      if (!broken(n)) return true;
-      try { unreadable.push(n.id); } catch (e) { unreadable.push('?'); }
-      return false;
-    });
+    function under(r) {
+      return (r.type === 'PAGE' ? [] : [r]).concat(r.findAll ? r.findAll() : []).filter(function (n) {
+        if (!broken(n)) return true;
+        try { unreadable.push(n.id); } catch (e) { unreadable.push('?'); }
+        return false;
+      });
+    }
+    var nodes = under(root), ours = {}, seen = {};
+    (state().fxMade || []).forEach(function (id) { ours[id] = 1; });
+    nodes.forEach(function (n) { seen[n.id] = 1; });
+    for (var at = 0; at < nodes.length; at++) {
+      if (nodes[at].type !== 'INSTANCE') continue;
+      var main = await nodes[at].getMainComponentAsync();
+      if (!main || !ours[main.id] || seen[main.id]) continue;
+      under(main).forEach(function (n) { seen[n.id] = 1; nodes.push(n); });
+    }
     var m = measure(nodes), own = m.own, idx = await colorIndex();
     var lists = {
       rawRepeats: [], fixedInFlow: [], absDefaultConstraints: m.absDefault.slice(), groups: [], defaultNames: m.defaultNamed,

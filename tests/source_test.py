@@ -144,6 +144,22 @@ class Generic(unittest.TestCase):
             texts = {c['text'] for c in manifest(p)['copy']}
         self.assertEqual(texts, {'Tax (8%)', 'Plan (billed monthly)', 'INV-0042', 'Net 30'})
 
+    def test_cat_prints_the_sources_and_the_style_sheets_they_link(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = lambda *a: subprocess.run([sys.executable, os.path.join(ROOT, 'figma_source.py'), '-o', os.path.join(d, 'm.json'), '--cat', *a],
+                                            capture_output=True, text=True)
+            out = run(os.path.join(APP, 'login.html')).stdout
+            for f in ('login.html', 'components.css', 'tokens.css'):
+                self.assertEqual(out.count(f'--- {f}\n'), 1, f)
+                with open(os.path.join(APP, f)) as fh:
+                    self.assertIn(fh.read().strip(), out)
+            big = os.path.join(d, 'big.css')
+            with open(big, 'w') as fh:
+                fh.write('.a { color: #123456; }\n' * 3000)
+            out = run(os.path.join(APP, 'login.html'), big).stdout
+            self.assertNotIn('--- login.html', out)
+            self.assertRegex(out, r'(?m)^--cat: \d+ KB of source, not printed: read the manifest')
+
     def test_the_printed_summary_names_the_usages_to_stretch(self):
         with tempfile.TemporaryDirectory() as d:
             r = subprocess.run([sys.executable, os.path.join(ROOT, 'figma_source.py'), '-o', os.path.join(d, 'm.json'),

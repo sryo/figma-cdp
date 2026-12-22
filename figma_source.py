@@ -969,6 +969,21 @@ def with_style_sheets(files):
     return out
 
 
+# A shell call shows an agent about 30K characters.
+CAT_BYTES = 26_000
+
+
+def print_sources(paths):
+    files = with_style_sheets(gather([os.path.abspath(p) for p in paths]))
+    total = sum(os.path.getsize(f) for f in files)
+    if total > CAT_BYTES:
+        print(f'--cat: {total // 1000} KB of source, not printed: read the manifest, and a screen\'s own markup')
+        return
+    for f in files:
+        with open(f, encoding='utf-8', errors='replace') as fh:
+            print(f'--- {os.path.basename(f)}\n{fh.read().strip()}')
+
+
 def build(paths):
     paths = [os.path.abspath(p) for p in paths]
     files = with_style_sheets(gather(paths))
@@ -1177,6 +1192,7 @@ def main():
     ap = argparse.ArgumentParser(prog='figma_source.py', description='Extract a cited source manifest for figma_fidelity.py')
     ap.add_argument('paths', nargs='+', help='source files or directories')
     ap.add_argument('-o', '--out', help='write the manifest here and print a one-line summary')
+    ap.add_argument('--cat', action='store_true', help='with -o: print the sources too, linked style sheets included')
     ap.add_argument('--check', metavar='DESIGN.md', help='check the code paths against this DESIGN.md instead')
     ap.add_argument('--json', action='store_true', help='with --check: the findings as JSON')
     a = ap.parse_args()
@@ -1219,6 +1235,8 @@ def main():
             line += (' · ' if line else '') + 'families ' + ', '.join(dict.fromkeys(f['value'] for f in m['fontFamilies']))
         if line:
             print('scales: ' + line)
+        if a.cat:
+            print_sources(a.paths)
     else:
         print(json.dumps(m, indent=1, ensure_ascii=False))
 

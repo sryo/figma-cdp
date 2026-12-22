@@ -81,8 +81,8 @@ One call lists what the file already has to reuse: local component sets (variant
 
 Run `__fx.inventory()` with `figma_run.py --lib`. Its `text` holds one line each:
 ```
-SET Button [1:2] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT
-COMP Input [1:9] props: Label:TEXT, Placeholder:TEXT
+SET Button [1:2] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT 108x41
+COMP Input [1:9] props: Label:TEXT, Placeholder:TEXT 320x62
 LIB Avatar [3:4] key=0f3c... uses=12 Size=sm|md
 PAINT Brand/Primary [S:ab12,] #2563eb
 TEXTSTYLE Body [S:cd34,] Inter Regular 16/24

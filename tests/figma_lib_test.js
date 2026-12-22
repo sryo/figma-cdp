@@ -13,7 +13,7 @@ const LIB = fs.readFileSync(path.join(__dirname, '..', 'figma_lib.js'), 'utf8');
 // The version figma_lib.js stamps (`var V = n;`) and the file's hash at that version. Any edit
 // changes the hash: bump V in figma_lib.js so tabs holding the old copy replace it, then pin the
 // new pair here.
-const PIN = { v: 22, sha: '233b6f2e6b9454d5' };
+const PIN = { v: 23, sha: '1df99c48441c4fe2' };
 
 function load(src) { (0, eval)(src || LIB); return window.__fx; }
 function fresh() {
@@ -275,14 +275,16 @@ async function designSystem() {
   return { set, input, avatar, tag, rows, red, body, shadow, tk, screen };
 }
 
+const at = (n) => Math.round(n.width) + 'x' + Math.round(n.height);
+
 test('inventory: sets with collapsed axes, components, library, styles, variables and patterns as text lines', async () => {
   const fx = fresh();
   const d = await designSystem();
   const out = await fx.inventory();
   const lines = out.text.split('\n');
   const want = [
-    'SET Button [' + d.set.id + '] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT',
-    'COMP Input [' + d.input.id + '] props: Label:TEXT, Placeholder:TEXT',
+    'SET Button [' + d.set.id + '] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT ' + at(d.set.children[0]),
+    'COMP Input [' + d.input.id + '] props: Label:TEXT, Placeholder:TEXT ' + at(d.input),
     'LIB Avatar [' + d.avatar.id + '] key=k' + d.avatar.id + ' uses=2 props: Initials:TEXT',
     'LIB Tag [' + d.tag.id + '] key=k' + d.tag.id + ' uses=1 Size=sm|md',
     'PAINT Brand/Primary [' + d.red.id + '] #2563eb',
@@ -321,7 +323,7 @@ test('inventory: cached in __batchState; fresh rescans; match filters; maxChars 
 
   const m = await fx.inventory({ match: 'button|primary' });
   assert.deepEqual(m.text.split('\n'), [
-    'SET Button [' + d.set.id + '] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT',
+    'SET Button [' + d.set.id + '] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT ' + at(d.set.children[0]),
     'PAINT Brand/Primary [' + d.red.id + '] #2563eb',
     'VARS Tokens [' + d.tk.col.id + '] modes: Light|Dark',
     '  color/primary [' + d.tk.primary.id + '] #2563eb =blue/600',
@@ -607,6 +609,25 @@ test('audit: a clean component-built screen has no problems', async () => {
   assert.deepEqual(a.ids, {});
   assert.equal(a.text, '');
   assert.ok(tk);
+});
+
+test('audit: a component the helpers made is checked with the screen that uses it, wherever it lives', async () => {
+  const fx = fresh();
+  await fonts();
+  const row = await fx.frame({ component: true, name: 'Row', dir: 'H', pad: 4 });
+  const col = await fx.frame({ parent: row, name: 'Text', dir: 'V' });
+  const unused = await fx.frame({ component: true, name: 'Unused', dir: 'H' });
+  await fx.frame({ parent: unused, name: 'Text', dir: 'V' });
+  const theirs = figma.createComponent();
+  theirs.name = 'Theirs';
+  theirs.layoutMode = 'HORIZONTAL';
+  const old = figma.createFrame();
+  old.name = 'Frame 1';
+  theirs.appendChild(old);
+  const screen = await fx.frame({ name: 'Screen', dir: 'V', w: 375 });
+  await fx.instance(row.id, {}, { parent: screen });
+  await fx.instance(theirs.id, {}, { parent: screen });
+  assert.deepEqual((await fx.audit(screen.id)).ids.defaultNames, [col.id], "not a component nothing here uses, nor one that was in the file");
 });
 
 test('audit: a broken instance sublayer is skipped and listed', async () => {
