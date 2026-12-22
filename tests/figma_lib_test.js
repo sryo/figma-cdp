@@ -13,7 +13,7 @@ const LIB = fs.readFileSync(path.join(__dirname, '..', 'figma_lib.js'), 'utf8');
 // The version figma_lib.js stamps (`var V = n;`) and the file's hash at that version. Any edit
 // changes the hash: bump V in figma_lib.js so tabs holding the old copy replace it, then pin the
 // new pair here.
-const PIN = { v: 21, sha: '9e8609f2b69935a9' };
+const PIN = { v: 22, sha: '233b6f2e6b9454d5' };
 
 function load(src) { (0, eval)(src || LIB); return window.__fx; }
 function fresh() {
@@ -499,12 +499,22 @@ test('bindFill: variable when a value matches, else a matching paint style, else
 
 // ---- audit
 
-test('frame: a transparent stroke keeps its width in the layout and binds nothing', async () => {
+test('frame: a transparent stroke on an opaque fill takes the fill, as CSS paints the background under the border', async () => {
+  const fx = fresh();
+  const tk = tokens();
+  const b = await fx.frame({ name: 'Button', dir: 'H', fill: 'color/primary', stroke: 'transparent', strokeWeight: 1 });
+  assert.equal(b.strokes[0].boundVariables.color.id, tk.primary.id);
+  assert.equal(b.strokeWeight, 1);
+  await fx.bindFill(b, 'transparent');
+  assert.deepEqual(b.fills, [], 'a transparent fill is no fill');
+});
+
+test('frame: a transparent stroke with no fill keeps its width in the layout and binds nothing', async () => {
   const fx = fresh();
   tokens();
   const tab = await fx.frame({ name: 'Tab', dir: 'H', stroke: 'transparent', strokeWeight: 2 });
   assert.deepEqual([tab.strokes.length, tab.strokes[0].opacity, tab.strokes[0].visible !== false, tab.strokeWeight], [1, 0, true, 2]);
-  assert.ok(!(tab.strokes[0].boundVariables || {}).color, 'a bound paint loses its opacity in nested instances');
+  assert.ok(!(tab.strokes[0].boundVariables || {}).color, 'binding a paint resets its opacity to the variable\'s alpha');
   assert.equal((await fx.audit(tab.id)).text, '');
 });
 

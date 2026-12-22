@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 21;
+  var V = 22;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -273,7 +273,7 @@
   async function paintSource(value) {
     if (value && typeof value === 'object' && value.resolvedType) return { variable: value };
     var s = String(value);
-    // Unbound on purpose: Figma resets a bound paint's opacity to 1 in nested instances.
+    // Unbound on purpose: binding a paint resets its opacity to the variable's alpha.
     if (s === 'transparent') return { color: { r: 1, g: 1, b: 1 }, opacity: 0 };
     if (/^VariableID:/.test(s)) {
       var v = await figma.variables.getVariableByIdAsync(s);
@@ -303,6 +303,14 @@
   async function bindFill(n, value, field) {
     n = await node(n);
     field = field || 'fills';
+    if (value === 'transparent' && field === 'fills') { n.fills = []; return { bound: null, id: null }; }
+    // CSS paints the background under a transparent border.
+    if (value === 'transparent' && n.fills !== figma.mixed && n.fills.length === 1 && n.fills[0].type === 'SOLID' && n.fills[0].visible !== false && (n.fills[0].opacity == null || n.fills[0].opacity === 1)) {
+      if (n.fillStyleId) { await n.setStrokeStyleIdAsync(n.fillStyleId); return { bound: 'style', id: n.fillStyleId }; }
+      n.strokes = n.fills;
+      var alias = (n.fills[0].boundVariables || {}).color;
+      return { bound: alias ? 'variable' : 'raw', id: alias ? alias.id : null };
+    }
     var src = await paintSource(value);
     if (src.style) {
       await (field === 'strokes' ? n.setStrokeStyleIdAsync(src.style.id) : n.setFillStyleIdAsync(src.style.id));
