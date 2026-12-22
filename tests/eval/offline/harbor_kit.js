@@ -68,6 +68,8 @@ function harborKit(cfg) {
       Tab: ['HORIZONTAL', { pad: [8, 0, 8, 0] }],
     }[c];
     f = box(parent, c, look[0], Object.assign(opt, look[1]));
+    // The source's `border-bottom: 2px solid transparent`: it holds its width and shows no color.
+    if (c === 'Tab' && p.selected !== 'true') f.strokes = [{ type: 'SOLID', color: { r: 1, g: 1, b: 1 }, opacity: 0 }];
     if (c === 'Avatar') { var d = p.size === 'lg' ? 56 : 32; f.resize(d, d); if (cfg.autoLayout) { f.layoutSizingHorizontal = 'FIXED'; f.layoutSizingVertical = 'FIXED'; } }
     var ss = strings(u), kids = u.kids;
     var tcolor = { Avatar: 'avatar-text', Badge: (p.tone || 'neutral') + '-text', Button: p.variant === 'secondary' ? 'text' : 'on-primary',

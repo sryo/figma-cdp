@@ -633,6 +633,12 @@ class Stream(unittest.TestCase):
         m, _ = session.parse_stream([json.dumps({'type': 'result', 'num_turns': 1, 'duration_ms': 91250, 'total_cost_usd': 1.0})])
         self.assertEqual(m['wall_s'], 91.25)
 
+    def test_wall_time_covers_every_segment(self):
+        """A session whose background workers report back ends one result event per segment, each with its own duration."""
+        seg = lambda ms: json.dumps({'type': 'result', 'num_turns': 1, 'duration_ms': ms, 'total_cost_usd': 1.0})
+        m, _ = session.parse_stream([seg(251084), seg(4589), seg(71905)])
+        self.assertEqual(m['wall_s'], 327.58)
+
     def test_run_session_splits_startup_from_wall_and_warms_the_daemon_first(self):
         """startup_s is the process's wall time minus duration_ms; the skill's perch daemon is warmed
         with the session's env before the clock starts."""
