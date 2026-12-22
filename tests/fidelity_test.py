@@ -184,6 +184,7 @@ class Diff(unittest.TestCase):
         sys.path.insert(0, ROOT)
         import figma_fidelity
         cls.diff = staticmethod(figma_fidelity.diff)
+        cls.render = staticmethod(figma_fidelity.render)
 
     def collected(self, texts=(), **kw):
         c = {'root': {'id': '1:1', 'name': 'R', 'type': 'FRAME'}, 'colors': {}, 'families': {}, 'comps': [], 'names': [],
@@ -223,6 +224,24 @@ class Diff(unittest.TestCase):
         g = self.diff(m, self.collected(comps=[over]))['gaps']
         self.assertEqual((g['missing variants'], g['missing states']), ([], []),
                          'a sold-out card is an instance whose nested button is Disabled')
+
+    def test_an_element_class_is_checked_in_the_component_named_for_the_element(self):
+        m = {'states': [{'component': 'header__link', 'state': 'active', 'src': 'ui.css:46'},
+                        {'component': 'footer__link', 'state': 'hover', 'src': 'ui.css:60'}]}
+        def comp(name, *words):
+            return {'id': '2:1', 'name': name, 'words': list(words)}
+        def missing(*comps):
+            rep = self.diff(m, self.collected(comps=list(comps)))
+            return [e['component'] for e in rep['gaps']['missing states']], self.render(rep)
+        header, nav = comp('Header', 'Brand'), comp('Nav link', 'State=Active')
+        self.assertEqual(missing(header, nav, comp('Footer link', 'State=Hover'))[0], [], 'Nav link is the header link, not Header')
+        self.assertEqual(missing(header, comp('Nav link'), comp('Footer link', 'State=Active', 'State=Hover'))[0], ['header__link'],
+                         "another block's link never stands in for this one")
+        self.assertEqual(missing(header, comp('Header link'), nav)[0], ['header__link', 'footer__link'],
+                         'the full name wins over the element name')
+        got, text = missing(header)
+        self.assertEqual(got, ['header__link'])
+        self.assertIn('header__link: active (ui.css:46; looked in Header)', text)
 
     def test_a_line_of_a_multiline_text_layer_shows_short_copy(self):
         m = {'copy': [{'text': 'Sign in', 'src': 'a.html:1'}, {'text': 'Go', 'src': 'a.html:2'}]}
