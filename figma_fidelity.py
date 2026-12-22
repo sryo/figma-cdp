@@ -98,7 +98,7 @@ COLLECT = r'''
     if (!list || list === figma.mixed) return;
     for (var i = 0; i < list.length; i++) {
       var p = list[i];
-      if (p.type !== 'SOLID' || p.visible === false) continue;
+      if (p.type !== 'SOLID' || p.visible === false || p.opacity === 0) continue;
       var h = hex(p.color), bound = styled;
       if (p.boundVariables && p.boundVariables.color) {
         var r = await resolve(p.boundVariables.color.id, 0);

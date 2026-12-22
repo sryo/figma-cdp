@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 20;
+  var V = 21;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -249,10 +249,32 @@
     });
   }
 
-  // value: a Variable, 'VariableID:..', 'S:..' (paint style), '#hex', or a variable / paint style name.
+  // gap, pad and radius as numbers: each may be given as the name of a FLOAT variable.
+  async function numbersOf(o) {
+    var ctx = null;
+    async function num(v) {
+      if (typeof v !== 'string') return v;
+      ctx = ctx || await varContext();
+      var hit = Object.keys(ctx.vars).map(function (id) { return ctx.vars[id]; })
+        .filter(function (x) { return x.resolvedType === 'FLOAT' && x.name === v; })[0];
+      var r = hit && await resolve(hit, ctx);
+      if (!r || typeof r.value !== 'number') throw new Error('no number variable named ' + v);
+      return r.value;
+    }
+    o = Object.assign({}, o);
+    if (o.gap != null) o.gap = await num(o.gap);
+    if (o.radius != null) o.radius = await num(o.radius);
+    if (Array.isArray(o.pad)) { o.pad = o.pad.slice(); for (var i = 0; i < o.pad.length; i++) o.pad[i] = await num(o.pad[i]); }
+    else if (o.pad != null) o.pad = await num(o.pad);
+    return o;
+  }
+
+  // value: a Variable, 'VariableID:..', 'S:..' (paint style), '#hex', 'transparent', or a variable / paint style name.
   async function paintSource(value) {
     if (value && typeof value === 'object' && value.resolvedType) return { variable: value };
     var s = String(value);
+    // Unbound on purpose: Figma resets a bound paint's opacity to 1 in nested instances.
+    if (s === 'transparent') return { color: { r: 1, g: 1, b: 1 }, opacity: 0 };
     if (/^VariableID:/.test(s)) {
       var v = await figma.variables.getVariableByIdAsync(s);
       if (!v) throw new Error('no variable ' + s);
@@ -579,7 +601,7 @@
     if (mv && n.layoutSizingVertical !== mv) n.layoutSizingVertical = mv;
   }
   function place(n, o) {
-    if (o.abs) n.layoutPositioning = 'ABSOLUTE';
+    if (o.abs && isAL(n.parent)) n.layoutPositioning = 'ABSOLUTE';
     if (o.x != null) n.x = o.x;
     if (o.y != null) n.y = o.y;
     if (o.constraints) n.constraints = o.constraints;
@@ -588,7 +610,7 @@
   // (start|center|end|between|baseline), wrap, w / h as in size().
   async function autoLayout(n, o) {
     n = await node(n);
-    o = o || {};
+    o = await numbersOf(o || {});
     if (o.dir) {
       if (!AXIS[o.dir]) throw new Error('unknown dir ' + o.dir + ' (V, H or NONE)');
       n.layoutMode = AXIS[o.dir];
@@ -607,7 +629,7 @@
   // A new frame (component: true for a component) in parent; with dir it hugs unless w / h say otherwise.
   // fill / stroke take anything bindFill does; no fill unless given.
   async function frame(o) {
-    o = o || {};
+    o = await numbersOf(o || {});
     var auto = o.dir && AXIS[o.dir] !== 'NONE';
     sizingMode(o.w); sizingMode(o.h);
     var parent = await parentOf(o);

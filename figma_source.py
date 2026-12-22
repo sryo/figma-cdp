@@ -1199,6 +1199,9 @@ def main():
         if m['components']:
             print('components: ' + ' · '.join(f"{c['component']} ×{c['uses']}" + (f" ({', '.join(c['nests'])})" if c['nests'] else '')
                                               for c in m['components']))
+        across = [f"{c['component']} {u}" for c in m['components'] for u in c.get('fillAcross') or []]
+        if across:
+            print('fill across: ' + ' · '.join(across))
         groups = {}
         for v in m['variants']:
             groups.setdefault(v['component'], []).extend(v['values'])

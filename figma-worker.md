@@ -30,13 +30,13 @@ You are a Figma worker. One Bash call per eval: `python3 <skill-dir>/figma_run.p
 [COORDINATOR: parts with own assertions, or none]
 
 ## Cheat sheet
-`__fx` (all async; ref = node or id; these are all the options, no need to read figma_lib.js; set any other property, like `maxWidth`, on the node it returns):
-- `frame({parent, name, dir: 'V'|'H'|'NONE', gap, pad: n|[v,h]|[t,r,b,l], align, justify: start|center|end|between|baseline, wrap: true, w, h: n|'fill'|'hug', fill, stroke, strokeWeight, radius, clip, component: true, abs: true, x, y, constraints})`: no fill unless given; with `dir` it hugs; gap/pad/radius bind to a FLOAT variable holding the value
+`__fx` (all async; ref = node or id; all their options: don't read figma_lib.js; set any other property on the node returned):
+- `frame({parent, name, dir: 'V'|'H'|'NONE', gap, pad: n|[v,h]|[t,r,b,l], align, justify: start|center|end|between|baseline, wrap: true, w, h: n|'fill'|'hug', fill, stroke, strokeWeight, radius, clip, component: true, abs: true, x, y, constraints})`: no fill unless given; with `dir` it hugs; gap/pad/radius: a number, bound to the FLOAT variable holding it, or its name
 - `text(chars, {parent, name, family, weight: 'Bold'|700, size, lineHeight, textStyle, color, align: start|center|end, w: 'fill'|n, abs, x, y, constraints})`: loads the font; `w` wraps it
 - `instance(id|key|name, {Axis: 'Value', Label: 'x'}, {parent, name, w, h, abs, x, y, constraints})`
 - `icon(svg, {parent, name, component: true, color, set})`: an SVG icon as one hugging auto-layout layer, paths where the SVG draws them; `set: 'Icon'`: that set's `Name=<name>` variant; every icon, never by hand
 - `linkCopies([ids], {master, name})`: hand-drawn copies of one structure become a component (the master, in place) and instances keeping each copy's texts, fills, visibility, place and nested instances (swapped to the copy's component); returns `{master, props, linked, raw}`
-- `bindFill(ref, '#hex'|token|style, 'fills'|'strokes')`; `fill`/`stroke`/`color` above go through it
+- `bindFill(ref, '#hex'|token|style, 'fills'|'strokes')`; `fill`/`stroke`/`color` above go through it; `'transparent'` keeps a border's width
 - `react(ref, [{on: 'click'|'hover'|'press'|{key: 27}|{after: ms}, do: 'back'|'close'|{to, nav: navigate|overlay|swap|change|scroll, anim, ms}}], {append})`, `overlayFrame({base, name, items})`, `flow(page, frame, name)`: `references/prototyping.md`. An instance's own reactions drop its main's hover
 - `autoLayout(ref, opts)`, `inventory({match})`, `audit(rootId)`
 
@@ -57,7 +57,7 @@ Gotchas:
 For each section (or the whole task):
 
 ### 0. DISCOVER
-Read your part of the [Manifest] before touching Figma, and cited source files only where it is silent. Match the implementation: real layout, colors, copy. If a cited source is missing or ambiguous, return `NEEDS_CONTEXT` before building.
+Read your part of the source (large: of the [Manifest]) before touching Figma. Match the implementation: real layout, colors, copy. If a cited source is missing or ambiguous, return `NEEDS_CONTEXT` before building.
 
 ### 1. READ
 Read `window.__batchState[NS + 'checkpoint']` and skip its `completedSections`. Then read each target's type, layout, sizing and children in one eval unless the spec gives them. Never mutate a node you haven't read.
