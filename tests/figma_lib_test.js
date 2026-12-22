@@ -499,6 +499,34 @@ test('bindFill: variable when a value matches, else a matching paint style, else
 
 // ---- audit
 
+test('frame: a transparent stroke keeps its width in the layout and binds nothing', async () => {
+  const fx = fresh();
+  tokens();
+  const tab = await fx.frame({ name: 'Tab', dir: 'H', stroke: 'transparent', strokeWeight: 2 });
+  assert.deepEqual([tab.strokes.length, tab.strokes[0].opacity, tab.strokes[0].visible !== false, tab.strokeWeight], [1, 0, true, 2]);
+  assert.ok(!(tab.strokes[0].boundVariables || {}).color, 'a bound paint loses its opacity in nested instances');
+  assert.equal((await fx.audit(tab.id)).text, '');
+});
+
+test('frame: gap, pad and radius take a number variable by name; an unknown name says so before it is set', async () => {
+  const fx = fresh();
+  const c = figma.variables.createVariableCollection('Numbers');
+  const make = (name, value, scopes) => { const v = figma.variables.createVariable(name, c, 'FLOAT'); v.setValueForMode(c.modes[0].modeId, value); v.scopes = scopes; return v; };
+  const sp = make('space/2', 8, ['GAP']), pill = make('radius/pill', 999, ['CORNER_RADIUS']);
+  const f = await fx.frame({ name: 'Chip', dir: 'H', gap: 'space/2', pad: ['space/2', 12], radius: 'radius/pill' });
+  assert.deepEqual([f.itemSpacing, f.paddingTop, f.paddingLeft, f.cornerRadius], [8, 8, 12, 999]);
+  assert.equal(f.boundVariables.itemSpacing.id, sp.id);
+  assert.equal(f.boundVariables.topLeftRadius.id, pill.id);
+  await assert.rejects(fx.frame({ name: 'Bad', dir: 'H', gap: 'space/9' }), /no number variable named space\/9/);
+});
+
+test('place: abs in a parent without auto layout only positions the layer', async () => {
+  const fx = fresh();
+  const host = await fx.frame({ name: 'Cart', w: 40, h: 40 });
+  const dot = await fx.frame({ parent: host, name: 'Dot', w: 8, h: 8, abs: true, x: 30, y: 2 });
+  assert.deepEqual([dot.layoutPositioning, dot.x, dot.y], ['AUTO', 30, 2]);
+});
+
 test('audit: counts every structural problem with capped offending ids', async () => {
   const fx = fresh();
   await fonts();

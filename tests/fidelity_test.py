@@ -131,6 +131,15 @@ class Fidelity(unittest.TestCase):
         self.assertEqual([(e['value'], e['ids']) for e in rep['gaps']['off-manifest spacing']], [(7, [chip])],
                          'a layer holding only vectors is an icon placed as its SVG draws it')
 
+    def test_a_paint_at_zero_opacity_is_no_color(self):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, 'figma_run.py'), '--file', FILE, '-e',
+                            'const f = figma.createFrame(); f.name = "Tab"; f.fills = [];'
+                            ' f.strokes = [{type: "SOLID", color: {r: 1, g: 0, b: 1}, opacity: 0}]; return f.id'],
+                           capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rep, _ = self.report(json.loads(r.stdout))
+        self.assertEqual(rep['gaps']['off-manifest colors'], [])
+
     def test_text_report_is_one_line_per_kind(self):
         ids = self.build(True)
         r = self.fidelity(ids['rootId'])

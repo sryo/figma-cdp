@@ -144,6 +144,12 @@ class Generic(unittest.TestCase):
             texts = {c['text'] for c in manifest(p)['copy']}
         self.assertEqual(texts, {'Tax (8%)', 'Plan (billed monthly)', 'INV-0042', 'Net 30'})
 
+    def test_the_printed_summary_names_the_usages_to_stretch(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run([sys.executable, os.path.join(ROOT, 'figma_source.py'), '-o', os.path.join(d, 'm.json'),
+                                *(os.path.join(APP, f) for f in ('login.html', 'components.css', 'tokens.css'))], capture_output=True, text=True)
+        self.assertRegex(r.stdout, r'(?m)^fill across: .*button login\.html:20 in ')
+
     def test_string_table_json_is_copy(self):
         self.write('locales/en.json', json.dumps({'home': {'title': 'Good morning', 'cta': 'Start a session'}}, indent=2))
         m = manifest(self.tmp.name)
