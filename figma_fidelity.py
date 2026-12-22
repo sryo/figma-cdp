@@ -366,8 +366,19 @@ def diff(m, c, vouch=None):
             if fam.casefold() not in fams:
                 gaps['off-manifest fonts'].append({'value': fam, 'n': e['n'], 'ids': e['ids']})
 
+    blocks = {e['component'].split('__')[0].lower() for k in ('variants', 'states', 'components') for e in m.get(k, [])}
+
     def matching(component):
         a = flat(component)
+        block, _, element = component.lower().partition('__')
+        if element:
+            # header__link is "Header link", else a "Nav link" no other block claims, else Header itself.
+            want, others = set(name_words(element)), blocks - {block}
+            named = [(k, k['name'].split('/')[-1]) for k in c['comps']]
+            own = ([k for k, name in named if a in flat(name)]
+                   or [k for k, name in named if want <= set(name_words(name)) and not others & set(name_words(name)) - want])
+            if own:
+                return own
         out = []
         for k in c['comps']:
             b = flat(k['name'].split('/')[-1])
@@ -408,7 +419,8 @@ def diff(m, c, vouch=None):
             continue
         stem = flat(s['state'])[:5]
         if not any(w.startswith(stem) for w in vocab(comps)):
-            gaps['missing states'].append({'component': s['component'], 'state': s['state'], 'src': s['src']})
+            gaps['missing states'].append({'component': s['component'], 'state': s['state'], 'src': s['src'],
+                                           'in': sorted({k['name'] for k in comps if flat(s['component']) not in flat(k['name'])})})
     entries = [set(name_words(e['component'])) for e in m.get('components', [])]
 
     def covers(seg, want):
@@ -459,7 +471,8 @@ def item(kind, e):
     if kind == 'stretched usages hug':
         return f"{e['component']} {e['usage']}: {e['path']} ({e['ids'][0]}) → layoutSizingHorizontal = 'FILL'"
     if kind == 'missing states':
-        return f"{e['component']}: {e['state']} ({e['src']})"
+        looked = f"; looked in {', '.join(e['in'][:3])}" if e['in'] else ''
+        return f"{e['component']}: {e['state']} ({e['src']}{looked})"
     return f"{e['value']} ×{e['n']} {ids(e)}"
 
 
