@@ -120,8 +120,10 @@ class Fidelity(unittest.TestCase):
     def test_the_inset_of_an_icon_glyph_is_not_a_source_spacing(self):
         r = subprocess.run([sys.executable, os.path.join(ROOT, 'figma_run.py'), '--file', FILE, '-e',
                             'const f = figma.createFrame(); f.name = "Screen"; const out = [];'
-                            ' for (const glyph of [true, false]) { const k = figma.createFrame(); f.appendChild(k); k.layoutMode = "HORIZONTAL";'
-                            ' k.paddingLeft = glyph ? 3.5 : 7; k.appendChild(glyph ? figma.createVector() : figma.createFrame()); out.push(k.id); }'
+                            ' for (const glyph of [true, false]) {'
+                            ' const k = glyph ? figma.createNodeFromSvg("<svg width=\\"20\\" height=\\"20\\"><path d=\\"M10 4v12\\" stroke=\\"#111\\"/></svg>") : figma.createFrame();'
+                            ' f.appendChild(k); k.layoutMode = "HORIZONTAL"; k.paddingLeft = glyph ? 3.5 : 7;'
+                            ' if (!glyph) k.appendChild(figma.createFrame()); out.push(k.id); }'
                             ' return [f.id, out[1]]'], capture_output=True, text=True, env=self.env)
         self.assertEqual(r.returncode, 0, r.stderr)
         root, chip = json.loads(r.stdout)

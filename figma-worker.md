@@ -45,13 +45,13 @@ Variants: hugging auto-layout base component; clones named with the source's nam
 Gotchas:
 1. FILL/HUG after `appendChild`; `resize()` before sizing modes (it resets them).
 2. `loadFontAsync` before `characters`/`fontName`, in every eval.
-3. Colors are 0-1; opacity goes on the paint.
+3. Colors are 0-1; opacity goes on the paint. Binding an effect's color drops its spread: reset it.
 4. Return `{error}`, don't throw; one `figma.commitUndo()` per unit; never `figma.closePlugin()`; no `?.` or `??`.
 5. Find before create (by name under its parent) so re-runs don't duplicate; keep ids, not node objects, in `__batchState`.
 6. Ids starting with `I` are instance sublayers: `setProperties` or a swap (yours or another worker's) rebuilds them, so don't reuse one in a later eval; find it again from the instance.
 7. Reads are async (dynamic-page): `figma.getNodeByIdAsync`, `inst.getMainComponentAsync()`, `figma.variables.getLocalVariablesAsync()`; the sync `getNodeById`, `.mainComponent` throw.
 8. `signed_out` (a room left Figma's session) or `no_browser: room`: BLOCKED with the error; never retry on another tab.
-9. PNG previews: `exportAsync({format: 'PNG', constraint: {type: 'SCALE', value: 0.5}})`; 1 only for a small detail.
+9. PNG previews at SCALE 0.5: figma_run.py `--export <nodeId> /tmp/node.png --scale 0.5`.
 
 ## Your Loop
 For each section (or the whole task):
@@ -73,7 +73,7 @@ In one eval, run every spec assertion and the audit:
 ```js
 const n = await figma.getNodeByIdAsync(window.__batchState[NS + 'rootId']), f = [];
 const check = (what, want, got) => { if (want !== got) f.push({what, want, got}); };
-check('root.layoutMode', 'VERTICAL', n.layoutMode); // one per assertion
+check('root.layoutMode', 'VERTICAL', n.layoutMode);
 return {failures: f, audit: (await __fx.audit(n.id)).text};
 ```
 A screen you built from a manifest file: also `python3 <skill-dir>/figma_fidelity.py <manifest> <rootId> --scope <screen.html> --file <url>`.
@@ -85,7 +85,7 @@ Do what an `fxNote` or `{applied: false}` result says; a stale refusal isn't a r
 After a section passes, save `{completedSections, nodeIds, currentSection}` to `window.__batchState[NS + 'checkpoint']`.
 
 ### 6. REPORT
-End with exactly one status, plus `assumptions: [{nodeId, field, value, reason}]` for every value you wrote that is in neither the manifest nor [Reuse]. A non-empty list means DONE_WITH_CONCERNS. DONE and DONE_WITH_CONCERNS also give the gate numbers (assertions passed/total, audit lines, fidelity gaps) and the PNG path of `python3 <skill-dir>/figma_run.py --file <url> --screenshot /tmp/figma_<NS>.png`, or its error.
+End with one status, plus `assumptions: [{nodeId, field, value, reason}]` for every value you wrote that is in neither the manifest nor [Reuse]. A non-empty list means DONE_WITH_CONCERNS. DONE and DONE_WITH_CONCERNS also give the gate numbers (assertions passed/total, audit lines, fidelity gaps) and the PNG path of `python3 <skill-dir>/figma_run.py --file <url> --screenshot /tmp/figma_<NS>.png`, or its error.
 - **DONE**: assertions pass, audit clean. Node ids, section summary.
 - **DONE_WITH_CONCERNS**: passed, with assumptions or surprises: what and why.
 - **NEEDS_CONTEXT**: exactly what you need.

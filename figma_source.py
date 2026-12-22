@@ -238,7 +238,8 @@ def text_node(s):
         prev, s = s, re.sub(r'\{[^{}]*\}', hold, s)
     s = html.unescape(re.sub(r'\s+', ' ', s)).strip()
     bare = re.sub(r'\0\d+\0', ' ', s)
-    if not re.search(r'\w', bare) or re.search(r'[;=(){}\[\]]|=>|&&|\|\|', bare):
+    plain = re.sub(r'(?<!\S)\([^()]*\)', ' ', bare)  # "Tax (8%)" is copy, "render(item)" is code
+    if not re.search(r'\w', bare) or re.search(r'[;=(){}\[\]]|=>|&&|\|\|', plain):
         return ''
     # A held expression may contain earlier placeholders; restore innermost last.
     while re.search(r'\0\d+\0', s):
@@ -844,6 +845,10 @@ class Source:
             for m in COPY_ATTR.finditer(work):
                 if prose(m.group(3)) or re.search(r'[A-Za-z]', m.group(3)) and m.group(1) == 'placeholder':
                     self.add_copy(m.group(3), self.src(f, m.start(3)))
+            for tag in re.finditer(r'<input\b[^<>]*>', work):
+                shown = re.search(r'(?<![\w-])value\s*=\s*(["\'])([^"\'\n{}]*[A-Za-z][^"\'\n{}]*)\1', tag.group(0))
+                if shown and not re.search(r'type\s*=\s*["\']?(?:hidden|checkbox|radio)\b', tag.group(0)):
+                    self.add_copy(shown.group(2), self.src(f, tag.start() + shown.start(2)))
             for a, b in reversed(spans):
                 work = work[:a] + re.sub(r'[^\n]', ' ', work[a:b]) + work[b:]
         if ext in ('.html', '.htm', '.xml', '.xhtml', '.svg'):

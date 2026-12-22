@@ -140,7 +140,7 @@ class Generic(unittest.TestCase):
             with open(p, 'w') as f:
                 f.write('<div><span>Tax (8%)</span><b>Plan (billed monthly)</b><i>render(item)</i><i>a) b(</i></div>'
                         '<input value="INV-0042" disabled><input type="hidden" value="Csrf-1">'
-                        '<input type="checkbox" value="Yes"><select><option value="net-30">Net 30</option></select>')
+                        '<input type="checkbox" value="opt-Yes"><select><option value="net-30">Net 30</option></select>')
             texts = {c['text'] for c in manifest(p)['copy']}
         self.assertEqual(texts, {'Tax (8%)', 'Plan (billed monthly)', 'INV-0042', 'Net 30'})
 

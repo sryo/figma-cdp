@@ -151,7 +151,9 @@ COLLECT = r'''
       await paints(n, n.fills, !!(n.fillStyleId && typeof n.fillStyleId === 'string'));
     }
     await paints(n, n.strokes, !!(n.strokeStyleId && typeof n.strokeStyleId === 'string'));
-    if (n.layoutMode && n.layoutMode !== 'NONE') {
+    // A layer holding only vectors is an icon: its padding is where the SVG draws, not a source spacing.
+    var glyphs = n.children && n.children.length && n.children.every(function (c) { return c.type === 'VECTOR'; });
+    if (n.layoutMode && n.layoutMode !== 'NONE' && !glyphs) {
       ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].forEach(function (k) { if (n[k] > 0) add(out.nums.spacing, n[k], n.id, !!bv[k], { field: k }); });
       var flow = (n.children || []).filter(function (c) { return c.visible !== false && c.layoutPositioning !== 'ABSOLUTE'; });
       if (flow.length > 1 && n.primaryAxisAlignItems !== 'SPACE_BETWEEN' && n.itemSpacing > 0) add(out.nums.spacing, n.itemSpacing, n.id, !!bv.itemSpacing);

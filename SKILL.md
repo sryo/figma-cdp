@@ -6,16 +6,18 @@ allowed-tools: Bash(python3 *figma_*.py *)
 
 # Figma design automation
 
-You coordinate: read the source and the file, plan, run small work inline, dispatch the rest to workers (`figma-worker.md`), gate the result. Plugin API for everything; REST only for renders and comments.
+You coordinate: read, plan, build inline, dispatch large work to workers (`figma-worker.md`), gate the result. Plugin API for everything; REST only for renders and comments.
 
 ## Setup
 
-`<skill-dir>` holds this SKILL.md; run helpers there. Check: `python3 <skill-dir>/figma_run.py --file <figma-url> -e 'typeof figma'` → `"object"`. Failure or setup: `references/connection.md`; still failing: stop and report it. Never work around it with browser MCP tools, clicks, screenshots or exported code. Pass `--file` (or set `FIGMA_FILE`) on every call. A room's tab on the file wins and runs locked (prefer it); `--where` names the tab; a signed-out room stops (`signed_out`), never falling back; other room errors can pass: re-check `rooms status <name>`. Split one Bash call's outputs with `echo ---`, not `====` (zsh runs it).
+`<skill-dir>` holds this SKILL.md; run helpers there. Step 3's recon is the check; no `ls` first. Failure or setup: `references/connection.md`; still failing: stop and report it. Never work around it with browser MCP tools, clicks, screenshots or exported code. Pass `--file` on every call. A room's tab on the file wins and runs locked (prefer it); `--where` names the tab; a signed-out room stops (`signed_out`), never falling back; other room errors can pass: re-check `rooms status <name>`. zsh runs `====` (use `echo ---`) and doesn't split `$p` into words.
 
 ## Flow
 
+Open in one turn: manifest, source, recon and, for a build, `cat <skill-dir>/figma-worker.md`.
+
 1. Parse the file key (after `/design/`, `/file/`, `/proto/`) and `node-id` (`-` → `:`).
-2. **Source.** Find it (`~/Documents/<name>`, a path, a GitHub or live URL) and read the real UI; a DESIGN.md is the source (`references/fidelity.md` → DESIGN.md). No UI (CLI, library): ask what to design; never invent from a name. Manifest, once: `python3 <skill-dir>/figma_source.py <files> -o /tmp/figma_source_<slug>.json` (`references/fidelity.md`); then read the manifest (copy, tokens, each component's CSS rules), not the source files, except a screen's markup. A component's `fillAcross` lists the usages its column parent stretches: build or brief those FILL across, never hug. A live URL goes through capture: `figma_capture.py walk <url>` (`--loft`; locked: a room), then `import <spec> --componentize --components <json>` (`references/capture.md`); workers only fix after.
+2. **Source.** Find it (`~/Documents/<name>`, a path, a GitHub or live URL) and read the real UI; a DESIGN.md is the source (`references/fidelity.md` → DESIGN.md). No UI (CLI, library): ask what to design; never invent from a name. Manifest, once: `python3 <skill-dir>/figma_source.py <files> -o /tmp/figma_source_<slug>.json` (`references/fidelity.md`); under ~40 KB of source, read that and leave the JSON to `figma_fidelity.py`; past it, read the manifest (copy, tokens, CSS rules), not the source files, except a screen's markup. A component's `fillAcross` lists the usages its column parent stretches: build or brief those FILL across, never hug. A live URL goes through capture: `figma_capture.py walk <url>` (`--loft`; locked: a room), then `import <spec> --componentize --components <json>` (`references/capture.md`); workers only fix after.
 3. **Recon, one call:** `python3 <skill-dir>/figma_run.py --lib --file <url> -e 'await figma.saveVersionHistoryAsync("pre <task>"); return [await __fx.recon({nodeId: "<id>"}), (await __fx.inventory()).text]'`: pages, text tree, a line per set, component, style, variable, pattern and code layer.
 4. **An edit or "make it match"** on an existing frame: read it in step 3's call with `recon({nodeId: "<id>", props: true})`; diff (`figma_fidelity.py`), patch the existing nodes in place, never re-import, replace or remove one (nor brief it), swap it for an instance or add components unless asked; skip to 8.
 5. **Component plan** (builds): every manifest `components` entry and unit repeating 2+ times, existing screens too (a shared header). Inventory first (`__fx.inventory({match: 'card'})`); a match is REUSE `<id>` as is, per-use differences (state, text) as instance overrides, never renamed, given variants or made a set unless asked; else NEW. Prop/state enums: VARIANT axes; varying text: TEXT; optional parts: BOOLEAN; swappable icons: INSTANCE_SWAP. A container with per-use content (card, panel) is still a component: a header with those props, or a slot (`createSlot`); a wrapper of repeated items (tabs, list) holds exposed item instances. A repeated PATTERN the task touches becomes a component first. Recipe: `references/building.md` → Repeated patterns.
@@ -26,7 +28,7 @@ You coordinate: read the source and the file, plan, run small work inline, dispa
 
 ## Work decomposition
 
-Run inline up to one frame or ~20 operations, following `figma-worker.md`'s cheat sheet and Loop. Group small related units into one worker's Sections, never one worker each. Parallel workers only for independent areas (other frames or pages); never shared nodes or dependent chains. Split a worker past ~40 operations or 25 assertions.
+Run inline, following `figma-worker.md`'s cheat sheet and Loop, up to ~5 screens sharing components (each worker re-reads everything). Dispatch larger work, or independent areas; never shared nodes or dependent chains. Group small related units into one worker's Sections. Split a worker past ~40 operations or 25 assertions.
 
 Specs are self-contained: verified ids, exact end state, assertions, no TBDs; [Reuse] and [Manifest] filled.
 
@@ -61,5 +63,4 @@ Per-task reference combos (a worker reads these only for calls its cheat sheet l
 
 ## Rules
 
-- Say plainly what you will do.
 - Read before writing; make targeted edits; don't rebuild; preserve behavior unless asked.

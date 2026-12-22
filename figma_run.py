@@ -323,7 +323,7 @@ def journal(rid, file, label, source, ok, out):
         entry['unaudited'] = n = 0 if ok and '__fx.audit(' in source else unaudited(d, file_key(file)) + wrote
         with open(os.path.join(d, time.strftime('%Y-%m-%d') + '.jsonl'), 'a', encoding='utf-8') as f:
             f.write(json.dumps(entry, ensure_ascii=False) + '\n')
-        if wrote and n % AUDIT_EVERY == 0:
+        if wrote and n and n % AUDIT_EVERY == 0:
             print(f'note: {n} evals wrote to this file since its last audit: run -e \'return (await '
                   '__fx.audit("<rootId>")).text\' with --lib on what you built or edited, and fix the lines it lists', file=sys.stderr)
     except Exception:
