@@ -48,7 +48,7 @@ function solidPaints(n) {
   ['fills', 'strokes'].forEach(function (k) {
     var v = n[k];
     if (!v || v === figma.mixed || !v.length) return;
-    v.forEach(function (p) { if (p.type === 'SOLID' && p.visible !== false) out.push(p); });
+    v.forEach(function (p) { if (p.type === 'SOLID' && p.visible !== false && p.opacity !== 0) out.push(p); });
   });
   return out;
 }
