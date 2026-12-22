@@ -5,7 +5,7 @@
 // pins the file's hash to V). Plain Plugin API, ASCII, no optional chaining: tests/eval/run.py
 // also loads it into the eval scorers.
 (function () {
-  var V = 23;
+  var V = 25;
   if (window.__fx && window.__fx.v >= V) return;
 
   var DEFAULT_NAME = /^(Frame|Rectangle|Group|Ellipse|Text|Vector|Line|Polygon|Star|Component|Instance|Section)( \d+)?$/;
@@ -137,7 +137,24 @@
   }
   function propName(k) { var i = k.lastIndexOf('#'); return i > 0 ? k.slice(0, i) : k; }
   // " Size=sm|md; State=a|b props: Label:TEXT, Icon:INSTANCE_SWAP"
-  function dims(n) { return Math.round(n.width) + 'x' + Math.round(n.height); }
+  function dims(n) { return Math.round(n.width) + 'x' + Math.round(n.height) + loose(n); }
+  // Where a component is fixed taller than its content (a resize() leaves it so): " loose: 100>41, Field 100>43".
+  function loose(c) {
+    var out = [];
+    (function walk(n) {
+      if (!n.children || broken(n) || (n !== c && n.type === 'INSTANCE')) return;
+      var kids = n.children.filter(function (k) { return !broken(k) && k.visible !== false && k.layoutPositioning !== 'ABSOLUTE'; });
+      if (isAL(n) && n.layoutWrap !== 'WRAP' && n.layoutSizingVertical === 'FIXED' && kids.length &&
+          !kids.some(function (k) { return k.layoutSizingVertical === 'FILL'; })) {
+        var hs = kids.map(function (k) { return k.height; }), row = n.layoutMode === 'HORIZONTAL';
+        var h = (n.paddingTop || 0) + (n.paddingBottom || 0) + (row ? Math.max.apply(null, hs) :
+          hs.reduce(function (a, b) { return a + b; }, 0) + (n.itemSpacing || 0) * (kids.length - 1));
+        if (n.height - h > 8) out.push((n === c ? '' : n.name + ' ') + Math.round(n.height) + '>' + Math.round(h));
+      }
+      n.children.forEach(walk);
+    })(c);
+    return out.length ? ' loose: ' + out.slice(0, 3).join(', ') : '';
+  }
   function describe(owner) {
     var d = defs(owner), axes = [], props = [];
     Object.keys(d).forEach(function (k) {
@@ -514,6 +531,7 @@
         if (n.type === t) lines.push((t === 'COMPONENT_SET' ? 'SET ' : 'COMP ') + n.name + ' [' + n.id + ']' + describe(n) + ' ' + dims(n.children && t === 'COMPONENT_SET' ? n.children[0] || n : n));
       });
     });
+    if (comps.length) lines.push("# use: __fx.instance(id, {Label: 'Save'}, {parent, w: 'fill'}) with the names above, no need to read the component first; loose: taller than its content, so set HUG where the source hugs");
     var insts = figma.root.findAllWithCriteria({ types: ['INSTANCE'] }), lib = {}, order = [], scanned = 0;
     for (var i = 0; i < insts.length; i++) {
       if (inInstance(insts[i])) continue;
@@ -1118,7 +1136,7 @@
       danglingReactions: [], lostHover: [], overlayNotFullSize: [], clippedContent: [],
     };
     patterns(nodes).forEach(function (g) { lists.rawRepeats = lists.rawRepeats.concat(g.nodes); });
-    lists.fixedInFlow = m.fixedFlow.filter(function (c) { return c.type !== 'INSTANCE' && c.type !== 'TEXT'; });
+    lists.fixedInFlow = m.fixedFlow.filter(function (c) { return c.type !== 'INSTANCE' && c.type !== 'TEXT' && !(c.children && !c.children.length); });
     m.containers.forEach(function (f) {
       if (isAL(f)) return;
       f.children.forEach(function (c) { if (!SHAPES[c.type] && !broken(c) && isDefaultConstraint(c)) lists.absDefaultConstraints.push(c); });

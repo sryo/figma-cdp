@@ -13,7 +13,7 @@ const LIB = fs.readFileSync(path.join(__dirname, '..', 'figma_lib.js'), 'utf8');
 // The version figma_lib.js stamps (`var V = n;`) and the file's hash at that version. Any edit
 // changes the hash: bump V in figma_lib.js so tabs holding the old copy replace it, then pin the
 // new pair here.
-const PIN = { v: 23, sha: '1df99c48441c4fe2' };
+const PIN = { v: 25, sha: '7ef5e386508a8458' };
 
 function load(src) { (0, eval)(src || LIB); return window.__fx; }
 function fresh() {
@@ -281,7 +281,7 @@ test('inventory: sets with collapsed axes, components, library, styles, variable
   const fx = fresh();
   const d = await designSystem();
   const out = await fx.inventory();
-  const lines = out.text.split('\n');
+  const lines = out.text.split('\n').filter((l) => !l.startsWith('# use:'));
   const want = [
     'SET Button [' + d.set.id + '] Variant=Primary|Secondary; State=Default|Disabled props: Label:TEXT ' + at(d.set.children[0]),
     'COMP Input [' + d.input.id + '] props: Label:TEXT, Placeholder:TEXT ' + at(d.input),
@@ -300,6 +300,23 @@ test('inventory: sets with collapsed axes, components, library, styles, variable
   assert.equal(out.truncated, false);
   assert.equal(figma._stats.variantDefReads, 0, 'componentPropertyDefinitions read on a variant: Figma throws there');
   for (const v of d.set.children) assert.ok(!out.text.includes('[' + v.id + ']'), 'no per-variant ids');
+});
+
+test('inventory: a component taller than its content says where, and one line shows how to place an instance', async () => {
+  const fx = fresh();
+  await fonts();
+  const field = figma.createComponent();
+  field.name = 'Field';
+  field.layoutMode = 'HORIZONTAL';
+  field.resize(200, 100);
+  field.layoutSizingVertical = 'FIXED';
+  const box = mkFrame(field, 'Box', 'HORIZONTAL', 40, 20);
+  assert.equal(box.parent, field);
+  const text = (await fx.inventory({ fresh: true })).text;
+  assert.match(text, /^COMP Field \[[\d:]+\] 200x100 loose: 100>20$/m);
+  assert.match(text, /^# use: __fx\.instance\(id, \{Label: 'Save'\}, \{parent, w: 'fill'\}\)/m);
+  field.layoutSizingVertical = 'HUG';
+  assert.doesNotMatch((await fx.inventory({ fresh: true })).text, /loose: \d/);
 });
 
 test('inventory: survives a set whose variants throw on componentPropertyDefinitions', async () => {
@@ -609,6 +626,13 @@ test('audit: a clean component-built screen has no problems', async () => {
   assert.deepEqual(a.ids, {});
   assert.equal(a.text, '');
   assert.ok(tk);
+});
+
+test('audit: a fixed frame with nothing in it is a shape, not a layout that should grow', async () => {
+  const fx = fresh();
+  const toggle = await fx.frame({ component: true, name: 'Toggle', dir: 'H', pad: 2 });
+  await fx.frame({ parent: toggle, name: 'Knob', w: 20, h: 20 });
+  assert.equal((await fx.audit(toggle.id)).counts.fixedInFlow, 0);
 });
 
 test('audit: a component the helpers made is checked with the screen that uses it, wherever it lives', async () => {

@@ -93,6 +93,8 @@ PATTERN x3 FRAME:H[TEXT,FRAME:V[TEXT,TEXT]] ~320x64 ids: 1:20, 1:31, 1:42
 CODE Checkout [1:40] 1512x982
 SPEC Notes [1:41] 850x1100
 ```
+A component line ends with its size (a set's: its first variant's). `loose: 100>41` after it means fixed 100 tall around 41 of content: set `h: 'hug'` on the instance when the source hugs (`Field 100>43`: the layer inside named so).
+
 CODE and SPEC lines are code layers and specs on the scoped page: boxes to the Plugin API (`references/code-layers.md`).
 `{match: 'button|input'}` keeps matching lines (a matching variable keeps its collection header); output stops at `maxChars` (8000) with `truncated: true`. The scan is cached in `window.__batchState.fxInventory`, so later calls in the tab, workers' included, filter it instead of rescanning; `{fresh: true}` rescans after creating components, styles or variables.
 
