@@ -951,6 +951,10 @@ class Journal(Harness):
         self.assertEqual(self.writes(24).stderr, '', 'not again until 25 more')
         self.assertIn('note: 50 evals wrote', self.writes(2).stderr)
 
+    def test_an_eval_that_writes_and_audits_gets_no_note(self):
+        r = self.run_helper('figma_run.py', '-e', self.WRITE + '; ' + self.AUDIT)
+        self.assertEqual((r.returncode, r.stderr), (0, ''))
+
     def test_an_audit_starts_the_count_again(self):
         self.writes(20)
         self.assertEqual(self.run_helper('figma_run.py', '-e', self.AUDIT).stdout, '""\n')

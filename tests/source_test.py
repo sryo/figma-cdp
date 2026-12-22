@@ -134,6 +134,16 @@ class Generic(unittest.TestCase):
         with open(os.path.join(self.tmp.name, 'tokens.json')) as f:
             self.assertIn('brand', f.read().splitlines()[int(tokens['color.brand']['src'].split(':')[1]) - 1])
 
+    def test_copy_in_parentheses_and_input_values_are_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'a.html')
+            with open(p, 'w') as f:
+                f.write('<div><span>Tax (8%)</span><b>Plan (billed monthly)</b><i>render(item)</i><i>a) b(</i></div>'
+                        '<input value="INV-0042" disabled><input type="hidden" value="Csrf-1">'
+                        '<input type="checkbox" value="Yes"><select><option value="net-30">Net 30</option></select>')
+            texts = {c['text'] for c in manifest(p)['copy']}
+        self.assertEqual(texts, {'Tax (8%)', 'Plan (billed monthly)', 'INV-0042', 'Net 30'})
+
     def test_string_table_json_is_copy(self):
         self.write('locales/en.json', json.dumps({'home': {'title': 'Good morning', 'cta': 'Start a session'}}, indent=2))
         m = manifest(self.tmp.name)
